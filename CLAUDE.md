@@ -12,7 +12,7 @@ This repository is a take-home full-stack assessment and is currently **pre-scaf
 - Before editing, summarize the intended changes and identify the files likely to change.
 - Do not modify unrelated files or perform broad refactoring without approval.
 - Ask before adding a dependency or introducing a new architectural layer.
-- Add or update tests in the same milestone as the behavior they verify — do not defer testing to the end.
+- Add or update backend automated tests in the same milestone as the behavior they verify — do not defer backend test coverage to the end. For the frontend, run build checks and manually verify the relevant user flows; do not add component-testing dependencies (e.g. Vitest, React Testing Library) unless explicitly approved.
 - Run the relevant tests and report the exact commands and outcomes.
 - Summarize changed files, design decisions, assumptions, and remaining issues when a milestone is done.
 - **Do not create Git commits unless the engineer explicitly asks.** The engineer reviews and commits each milestone separately.
@@ -23,7 +23,7 @@ This repository is a take-home full-stack assessment and is currently **pre-scaf
 - **Frontend:** React, TypeScript, Vite, under `frontend/` (`package.json`, `src/`). Use a Vite dev proxy for `/api` so the frontend can call the backend locally without CORS configuration.
 - Avoid adding dependencies or architectural layers beyond what's needed for this assessment.
 
-Once each app is scaffolded, expect standard tooling: `mvn test` / `mvn spring-boot:run` for the backend, `npm install` / `npm run dev` / `npm test` for the frontend. Verify the actual scripts in `pom.xml`/`package.json` once they exist rather than assuming these.
+Once each app is scaffolded, expect standard tooling: `mvn test` / `mvn spring-boot:run` for the backend, `npm install` / `npm run dev` / `npm run build` for the frontend. Verify the actual scripts in `pom.xml`/`package.json` once they exist rather than assuming these. Do not add a frontend test runner (`npm test`, Vitest, etc.) — see Testing strategy below.
 
 ## Domain model and core rules
 
@@ -60,6 +60,12 @@ One-based `page` (default 1), `pageSize` > 0 (default 5). A valid page beyond th
 ### Frontend UX rules
 The required `targetBudget` input must live in a visually separate **Relevance preferences** section, never alongside the optional min/max price filters — it's framed as "ideal budget for ranking," not a hard limit. Must handle loading, no-results, and error states explicitly. Pagination controls disable Previous on page 1 and Next on the last page (or on no results).
 
+## Testing strategy (docs/spec.md §11)
+
+Required automated coverage is **backend JUnit tests only** — core search, filtering, scoring, validation, and pagination logic must be tested there as each feature is built.
+
+Frontend is deliberately verified without a component-testing framework: run `npm run build` (fix any build/type errors) and manually check the relevant flows in the browser (search submission, results, loading, no-results, error, pagination) as each feature lands, including confirming the UI calls the real backend API rather than hard-coded data. Do **not** add Vitest, React Testing Library, or any other frontend test runner preemptively — only reconsider this if UI complexity grows, a requirement makes manual verification impractical, or time remains after required backend tests and end-to-end checks are done.
+
 ## Milestones (docs/spec.md §12)
 
 Implement and commit one at a time, in order; each is a separate, reviewable, tested change:
@@ -70,6 +76,6 @@ Implement and commit one at a time, in order; each is a separate, reviewable, te
 3. Relevance ranking (budget + recency, tie-breaking, fixed-`Clock` tests, Relevance preferences UI section).
 4. Pagination (backend metadata + tests, frontend Previous/Next controls).
 5. Validation and consistent error responses; loading/no-results/error UI states.
-6. Final verification, full test run, README finalized (setup, run, test commands, API example, scoring formula, trade-offs).
+6. Final verification: run the complete backend JUnit suite, run the frontend production build and manually verify the end-to-end flow (no dedicated frontend component-test suite), then finalize the README (setup, run, test commands, API example, scoring formula, trade-offs).
 
 Definition of done per milestone: scope matches only that milestone, tests added/passing, app still runs, no unrelated changes slipped in, and the engineer can explain the diff and its trade-offs.
