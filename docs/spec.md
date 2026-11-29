@@ -1,6 +1,6 @@
 # Property Finder - Product and Engineering Specification
 
-**Status:** Draft for review  
+**Status:** Updated draft - approved decisions incorporated  
 **Project:** `property-finder`  
 **Purpose:** Take-home full-stack software engineering assessment
 
@@ -97,6 +97,8 @@ The sample contains records that may describe similar or duplicate properties ac
 
 ## 6. Search behavior
 
+The initial application returns **active listings only**. Listings with `pending` or `sold` status must be excluded from search results, even when they match all user-supplied filters. Do not add a status filter to the initial search UI or API. Keep this eligibility rule in one clearly identifiable place in the backend so it can be extended if a future requirement asks users to search other statuses. Do not build that future filter now.
+
 The search operation supports these inputs:
 
 | Input | Meaning | Proposed behavior |
@@ -107,14 +109,14 @@ The search operation supports these inputs:
 | `city` | City name | Trim surrounding whitespace and compare without case sensitivity |
 | `keyword` | Free-text term | Trim surrounding whitespace and perform a case-insensitive substring match against `description` only |
 | `targetBudget` | User's ideal property budget in USD | Required input for relevance ranking; it is separate from the price filters and does not exclude listings by itself |
-| `page` | Requested page number | Proposed one-based page numbering; default `1` |
-| `pageSize` | Number of results per page | Must be greater than zero; proposed default `5` |
+| `page` | Requested page number | One-based page numbering; default `1` |
+| `pageSize` | Number of results per page | Must be greater than zero; agreed default `5` |
 
 The user enters `targetBudget` separately from the optional search filters. The UI should visually group it under a section such as **Relevance preferences**, rather than presenting it as another minimum/maximum price filter. It represents the buyer's ideal spending amount, not a hard affordability limit. For every ranked search, the user must provide a positive target budget.
 
 Filters should be combinable. A listing must satisfy every supplied filter to remain in the result set. If a filter is omitted, that filter does not restrict the result set. An empty or whitespace-only city or keyword should be treated as not supplied.
 
-Filtering happens before ranking. Ranking happens before pagination. This ensures that each page is a slice of the globally ranked matching result set, rather than a separately ranked subset.
+Apply the active-status eligibility rule and user-supplied filters before ranking. Rank the complete matching result set before pagination. This ensures that each page is a slice of the globally ranked matching result set, rather than a separately ranked subset.
 
 ## 7. Relevance ranking
 
@@ -232,7 +234,7 @@ Proposed response shape:
 
 The example values illustrate the shape only; the actual score must be calculated by the implemented formula.
 
-An empty search result should return a successful response with an empty `items` array and zero matching items/pages, rather than an error.
+An empty search result should return HTTP `200 OK` with an empty `items` array, `totalItems: 0`, and `totalPages: 0`, rather than an error. A valid positive page number that is greater than `totalPages` should also return HTTP `200 OK` with an empty `items` array and the correct pagination metadata; it is not an invalid request. For example, if there are 12 matches and `pageSize=5`, a request for page 4 returns an empty `items` array, `page: 4`, `pageSize: 5`, `totalItems: 12`, and `totalPages: 3`.
 
 ### Invalid request response
 
@@ -260,7 +262,7 @@ At minimum, validate the following deliberately:
 - `pageSize` must be greater than zero.
 - Invalid numeric values must produce a clear client error, not an application crash.
 
-Proposed pagination behavior: if `page` is valid but beyond the last available page, return an empty `items` array with the correct pagination metadata. A search with no matches is not an error.
+Pagination behavior: if `page` is a valid positive integer but is beyond the last available page, return HTTP `200 OK` with an empty `items` array and accurate pagination metadata. A search with no matches is not an error. Invalid page values (zero, negative, or non-numeric) return HTTP `400 Bad Request`.
 
 ## 10. Frontend behavior
 
@@ -283,10 +285,11 @@ It should also provide a search action and display ranked results for the curren
 
 The UI should include:
 
+- Results must contain active listings only. Do not show pending or sold listings, and do not add a status filter control in the initial version.
 - A visible loading state while a request is in progress.
 - A useful no-results state when no listings match.
 - A useful error state when the API returns an error or cannot be reached.
-- Pagination controls that show the current page and allow moving between pages.
+- Pagination controls that show the current page and allow moving between pages. Disable **Previous** on page 1. Disable **Next** when the current page is the last available page (or when there are no results), so the normal UI cannot request a page beyond the end. The backend must still handle a direct or accidental out-of-range request by returning HTTP `200 OK` with an empty `items` array and accurate pagination metadata.
 - A way to submit updated search criteria.
 
 When search criteria change and a new search is submitted, reset pagination to page `1`.
@@ -301,7 +304,8 @@ Tests must be added alongside each feature as it is implemented. Do not defer al
 
 Cover at least:
 
-- No filters returns all supplied listings.
+- No user-supplied filters returns all active supplied listings; pending and sold listings are excluded.
+- Active listings are included; pending and sold listings are excluded even when they match the other search filters.
 - Each filter works independently.
 - Multiple filters combine correctly.
 - Minimum and maximum price boundaries are inclusive.
@@ -314,7 +318,8 @@ Cover at least:
 - `minPrice > maxPrice` is rejected.
 - Negative price or bedroom values are rejected.
 - Invalid target budget, page, and page size are rejected.
-- First page, final page, and page beyond the final page behave as specified.
+- First page and final page behave as specified.
+- A valid page beyond the final page returns HTTP `200 OK` with an empty `items` array and correct metadata.
 
 ### Frontend tests
 
@@ -383,7 +388,7 @@ feat: rank listings by budget and recency
 - Add backend pagination after filtering and ranking.
 - Return pagination metadata.
 - Add tests for first page, final page, page beyond the end, and invalid page size.
-- Add frontend pagination controls.
+- Add frontend pagination controls; verify Previous and Next are disabled at their respective boundaries.
 
 Suggested commit:
 
@@ -446,17 +451,20 @@ When using Claude Code on this project:
 - Summarize changed files, design decisions, assumptions, and any remaining issues.
 - Do not create Git commits unless the engineer explicitly asks. The engineer reviews and commits each milestone.
 
-## 14. Open decisions for review
+## 14. Approved decisions summary
 
-The following are draft design choices, not requirements prescribed by the assessment:
+The following decisions are approved for the initial implementation:
 
-1. Is a default `pageSize` of `5` appropriate for the supplied dataset?
-2. Should the UI show listing `status`, even though it is not a required minimum result field?
-3. Should page numbers beyond the last page return an empty page, as proposed, or be rejected?
+- Return active listings only. Exclude pending and sold listings. Do not expose a status filter in the initial UI or search API. Keep the status eligibility rule centralized so a future status-filter requirement can be added without scattering status checks throughout the code.
+- Disable the Previous button on page 1 and the Next button on the last page (and when there are no results).
+- A valid positive page number beyond the last page returns HTTP `200 OK` with an empty `items` array and accurate pagination metadata. Invalid page values still return HTTP `400 Bad Request`.
+- Rank the complete filtered, active-only result set before slicing it into pages.
+- Resolve relevance-score ties by `listedDate` descending, then `source` ascending, then `id` ascending.
 
-**Agreed decisions:**
+**Other agreed decisions:**
 
-- `targetBudget` is required for ranked searches, entered separately from the optional price filters under **Relevance preferences**, and used for ranking rather than as a hard price filter.
+- `targetBudget` is required for ranked searches, entered separately from the optional price filters under **Relevance preferences**, and used for ranking rather than as a hard price filter. It is a per-search preference, not an account-profile setting.
 - Relevance scoring uses 70% budget suitability and 30% listing recency, with the formula and edge-case behavior documented in Section 7.
+- The default `pageSize` is `5`; clients may request another positive page size.
 
-Resolve the remaining decisions before implementing the affected behavior. Update this specification when an agreed decision changes.
+Update this specification whenever an agreed decision changes.
