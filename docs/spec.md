@@ -118,9 +118,9 @@ Filtering happens before ranking. Ranking happens before pagination. This ensure
 
 ## 7. Relevance ranking
 
-The assessment requires ranking to use both `targetBudget` and listing recency, but does not prescribe an exact formula. The following is an initial proposal for discussion and approval before implementation.
+The assessment requires ranking to use both `targetBudget` and listing recency, but does not prescribe an exact formula. The formula below is the agreed initial approach for this assessment. It is a deliberate, explainable product decision, not a formula prescribed by the assessment.
 
-### Proposed scoring formula
+### Approved scoring formula
 
 1. **Budget score (0-100):**
 
@@ -128,7 +128,7 @@ The assessment requires ranking to use both `targetBudget` and listing recency, 
    budgetScore = max(0, 100 * (1 - abs(listing.price - targetBudget) / targetBudget))
    ```
 
-   A listing closer to the target budget receives a higher score. The score reaches zero when the absolute price difference is equal to or greater than the target budget.
+   A listing closer to the target budget receives a higher score. The absolute difference means that prices equally far above and below the ideal budget receive the same budget score. The score is clamped to the range 0-100 and reaches zero when the absolute price difference is equal to or greater than the target budget. A zero budget score does not itself exclude the listing; eligibility is determined by the search filters.
 
 2. **Recency score (0-100):**
 
@@ -137,7 +137,7 @@ The assessment requires ranking to use both `targetBudget` and listing recency, 
    recencyScore = 100 / (1 + ageInDays / 30)
    ```
 
-   More recently listed properties receive a higher score. Use an injectable Java `Clock` so tests can use a fixed date and produce deterministic results.
+   More recently listed properties receive a higher score. Calculate `today` using an injectable Java `Clock` so tests can use a fixed date and produce deterministic results. If a listing date is in the future, treat its age as zero days (recency score 100) rather than producing a score above 100. The formula produces a score in the range greater than 0 and at most 100; a listing 30 days old scores 50.
 
 3. **Combined relevance score (0-100):**
 
@@ -145,7 +145,7 @@ The assessment requires ranking to use both `targetBudget` and listing recency, 
    relevanceScore = 0.70 * budgetScore + 0.30 * recencyScore
    ```
 
-   The proposed weights prioritize budget fit while still rewarding recency. Keep the weights in clearly named constants rather than scattering numeric values throughout the code.
+   The agreed 70/30 weights prioritize budget fit while still rewarding recency. Keep the weights in clearly named constants rather than scattering numeric values throughout the code. Keep full precision when sorting; round only the displayed score (for example, to two decimal places).
 
 ### Ordering and ties
 
@@ -162,12 +162,15 @@ The final fields provide deterministic ordering when scores and dates are tied.
 
 `targetBudget` is mandatory for every ranked search and must be greater than zero. It is entered in a separate **Relevance preferences** section of the search UI. It is not the same as `minPrice` or `maxPrice`, and it does not act as a hard price filter. It represents the buyer's ideal spending amount. It is a search-level input, not a global account-profile setting. Account profiles and saved searches are out of scope.
 
-### Scoring decisions still to review
+### Agreed scoring decisions
 
-- Confirm the proposed 70% budget / 30% recency weighting.
-- Confirm whether the proposed budget score should reward closeness equally above and below the target budget. The current formula does.
+- Budget suitability has 70% weight; listing recency has 30% weight.
+- Budget fit is based on absolute distance from the ideal budget, so equally priced deviations above and below the target receive equal budget scores.
+- Budget and recency scores are each on a 0-100 scale; the combined relevance score is also on a 0-100 scale.
+- A future `listedDate` is treated as today for scoring.
+- Use full-precision relevance values for sorting and round only for display.
 
-Do not change the scoring formula without updating this specification and its tests.
+Do not change the scoring formula or weights without updating this specification and its tests.
 
 ## 8. Proposed REST API contract
 
@@ -364,8 +367,7 @@ feat: add listing search filters
 
 ### Milestone 3 - Relevance ranking
 
-- Agree on and document the scoring formula before coding this milestone.
-- Implement budget and recency scores and the combined relevance score.
+- Implement the approved budget and recency scores and the combined relevance score exactly as documented in Section 7.
 - Implement deterministic tie-breaking.
 - Add scoring and ordering tests using a fixed `Clock`.
 - Add the required target-budget input in a separate **Relevance preferences** section and display relevance scores in the UI.
@@ -448,12 +450,13 @@ When using Claude Code on this project:
 
 The following are draft design choices, not requirements prescribed by the assessment:
 
-1. Are the proposed 70% budget / 30% recency weights appropriate?
-2. Should closeness to the ideal budget be rewarded equally above and below the target?
-3. Is a default `pageSize` of `5` appropriate for the supplied dataset?
-4. Should the UI show listing `status`, even though it is not a required minimum result field?
-5. Should page numbers beyond the last page return an empty page, as proposed, or be rejected?
+1. Is a default `pageSize` of `5` appropriate for the supplied dataset?
+2. Should the UI show listing `status`, even though it is not a required minimum result field?
+3. Should page numbers beyond the last page return an empty page, as proposed, or be rejected?
 
-**Agreed decision:** `targetBudget` is required for ranked searches, entered separately from the optional price filters under **Relevance preferences**, and used for ranking rather than as a hard price filter.
+**Agreed decisions:**
+
+- `targetBudget` is required for ranked searches, entered separately from the optional price filters under **Relevance preferences**, and used for ranking rather than as a hard price filter.
+- Relevance scoring uses 70% budget suitability and 30% listing recency, with the formula and edge-case behavior documented in Section 7.
 
 Resolve the remaining decisions before implementing the affected behavior. Update this specification when an agreed decision changes.
