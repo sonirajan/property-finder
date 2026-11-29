@@ -1,0 +1,454 @@
+# Property Finder - Product and Engineering Specification
+
+**Status:** Draft for review  
+**Project:** `property-finder`  
+**Purpose:** Take-home full-stack software engineering assessment
+
+## 1. Objective
+
+Build a small, runnable full-stack application that lets a user search a collection of property listings, filter the results, rank matching listings by relevance using target budget and listing recency, and navigate through paginated results.
+
+The implementation should prioritize correctness, understandable code, meaningful tests, and the ability to extend the solution during a live engineering discussion. Visual polish and infrastructure are secondary.
+
+## 2. Scope
+
+### In scope
+
+- A React user interface that calls a real backend API.
+- A Java REST API that reads the supplied JSON listing dataset.
+- Filtering by minimum price, maximum price, minimum bedrooms, city, and a free-text keyword matched against the listing description.
+- Relevance ranking using target budget and listing recency.
+- Pagination.
+- Deliberate input validation and useful error handling.
+- Loading, no-results, and error states in the UI.
+- Automated tests for the core search, ranking, validation, and pagination behavior.
+- A README explaining how to run and test the application and describing the scoring approach and trade-offs.
+
+### Out of scope for the initial implementation
+
+- A database or persistent storage.
+- User accounts, authentication, or authorization.
+- Creating, editing, or deleting listings.
+- External MLS integrations or live data ingestion.
+- Map visualization, geocoding, or address normalization.
+- Automatic deduplication of listings that may represent the same property.
+- Production deployment, Docker, or cloud infrastructure.
+- Advanced visual styling beyond a clear, usable interface.
+
+Do not add out-of-scope functionality unless a later requirement justifies it.
+
+## 3. Technology
+
+- **Repository:** One Git repository containing both applications.
+- **Backend:** Java 21, Spring Boot, Maven, and JUnit 5.
+- **Frontend:** React, TypeScript, and Vite.
+- **Development environment:** WebStorm with Claude Code.
+- **Version control:** Git and GitHub.
+
+Use a lightweight implementation. Avoid adding dependencies or architectural layers without a clear benefit for this assessment.
+
+## 4. Repository layout
+
+Proposed layout:
+
+```text
+property-finder/
+├── backend/
+│   ├── pom.xml
+│   └── src/
+│       ├── main/
+│       │   ├── java/
+│       │   └── resources/
+│       │       └── listings.json
+│       └── test/
+│           └── java/
+├── frontend/
+│   ├── package.json
+│   └── src/
+├── docs/
+│   └── spec.md
+├── CLAUDE.md
+├── README.md
+└── .gitignore
+```
+
+The supplied `sample_listings.json` will be copied into the backend resources as `listings.json`. Keep the original listing fields and values; do not silently alter the supplied records.
+
+## 5. Listing data
+
+Each listing contains:
+
+- `id`: string; unique within a source, but not guaranteed to be globally unique.
+- `source`: string identifying the feed, such as `MLS_A` or `MLS_B`.
+- `address`: free-text street address.
+- `city`, `state`, `zip`: strings.
+- `price`: numeric USD list price.
+- `bedrooms`: integer.
+- `bathrooms`: numeric value.
+- `sqft`: integer.
+- `latitude`, `longitude`: numeric values.
+- `listedDate`: ISO date string (`YYYY-MM-DD`).
+- `status`: string such as `active`, `pending`, or `sold`.
+- `description`: free text.
+
+Treat `(source, id)` as the listing's identity. Do not use `id` alone as a globally unique key.
+
+The sample contains records that may describe similar or duplicate properties across feeds. Preserve them as separate feed records in the initial implementation. Deduplication is not a stated requirement.
+
+## 6. Search behavior
+
+The search operation supports these inputs:
+
+| Input | Meaning | Proposed behavior |
+|---|---|---|
+| `minPrice` | Minimum list price | Inclusive lower bound |
+| `maxPrice` | Maximum list price | Inclusive upper bound |
+| `minBedrooms` | Minimum bedroom count | Inclusive lower bound |
+| `city` | City name | Trim surrounding whitespace and compare without case sensitivity |
+| `keyword` | Free-text term | Trim surrounding whitespace and perform a case-insensitive substring match against `description` only |
+| `targetBudget` | User's target budget in USD | Used for relevance ranking, not as a hard price filter |
+| `page` | Requested page number | Proposed one-based page numbering; default `1` |
+| `pageSize` | Number of results per page | Must be greater than zero; proposed default `5` |
+
+Filters should be combinable. A listing must satisfy every supplied filter to remain in the result set.
+
+If a filter is omitted, that filter does not restrict the result set. An empty or whitespace-only city or keyword should be treated as not supplied.
+
+Filtering happens before ranking. Ranking happens before pagination. This ensures that each page is a slice of the globally ranked matching result set, rather than a separately ranked subset.
+
+## 7. Relevance ranking
+
+The assessment requires ranking to use both `targetBudget` and listing recency, but does not prescribe an exact formula. The following is an initial proposal for discussion and approval before implementation.
+
+### Proposed scoring formula
+
+1. **Budget score (0-100):**
+
+   ```text
+   budgetScore = max(0, 100 * (1 - abs(listing.price - targetBudget) / targetBudget))
+   ```
+
+   A listing closer to the target budget receives a higher score. The score reaches zero when the absolute price difference is equal to or greater than the target budget.
+
+2. **Recency score (0-100):**
+
+   ```text
+   ageInDays = max(0, daysBetween(listing.listedDate, today))
+   recencyScore = 100 / (1 + ageInDays / 30)
+   ```
+
+   More recently listed properties receive a higher score. Use an injectable Java `Clock` so tests can use a fixed date and produce deterministic results.
+
+3. **Combined relevance score (0-100):**
+
+   ```text
+   relevanceScore = 0.70 * budgetScore + 0.30 * recencyScore
+   ```
+
+   The proposed weights prioritize budget fit while still rewarding recency. Keep the weights in clearly named constants rather than scattering numeric values throughout the code.
+
+### Ordering and ties
+
+Sort matching listings by:
+
+1. `relevanceScore` descending.
+2. `listedDate` descending.
+3. `source` ascending.
+4. `id` ascending.
+
+The final fields provide deterministic ordering when scores and dates are tied.
+
+### Scoring decisions to review
+
+- Confirm whether `targetBudget` should be mandatory or optional. Initial proposal: require a positive target budget for a ranked search because it is one of the requested user inputs.
+- Confirm the proposed 70% budget / 30% recency weighting.
+- Confirm whether the proposed budget score should reward closeness equally above and below budget. The current formula does.
+
+Do not change the scoring formula without updating this specification and its tests.
+
+## 8. Proposed REST API contract
+
+### Search listings
+
+```http
+GET /api/listings/search
+```
+
+Proposed query parameters:
+
+```text
+minPrice
+maxPrice
+minBedrooms
+city
+keyword
+targetBudget
+page
+pageSize
+```
+
+Example:
+
+```http
+GET /api/listings/search?minPrice=300000&maxPrice=600000&minBedrooms=2&city=Springfield&keyword=condo&targetBudget=500000&page=1&pageSize=5
+```
+
+### Successful response
+
+Proposed response shape:
+
+```json
+{
+  "items": [
+    {
+      "id": "A1",
+      "source": "MLS_A",
+      "address": "123 Main St, Apt 4B",
+      "city": "Springfield",
+      "state": "VA",
+      "zip": "22150",
+      "price": 450000,
+      "bedrooms": 2,
+      "bathrooms": 1.5,
+      "sqft": 980,
+      "listedDate": "2026-08-29",
+      "status": "active",
+      "description": "Bright top-floor condo near shops and transit. Pet friendly.",
+      "relevanceScore": 82.45
+    }
+  ],
+  "page": 1,
+  "pageSize": 5,
+  "totalItems": 1,
+  "totalPages": 1
+}
+```
+
+The example values illustrate the shape only; the actual score must be calculated by the implemented formula.
+
+An empty search result should return a successful response with an empty `items` array and zero matching items/pages, rather than an error.
+
+### Invalid request response
+
+Invalid parameters should return HTTP `400 Bad Request` with a clear, consistent error response. For example:
+
+```json
+{
+  "status": 400,
+  "error": "Bad Request",
+  "message": "minPrice must be less than or equal to maxPrice"
+}
+```
+
+The exact error response fields can be finalized during implementation, but messages must identify the invalid input clearly. Avoid returning stack traces to the client.
+
+## 9. Validation rules
+
+At minimum, validate the following deliberately:
+
+- `minPrice` and `maxPrice`, when supplied, cannot be negative.
+- `minPrice` cannot be greater than `maxPrice`.
+- `minBedrooms`, when supplied, cannot be negative.
+- `targetBudget` must be greater than zero if it is mandatory, as proposed above.
+- `page` must be at least `1`.
+- `pageSize` must be greater than zero.
+- Invalid numeric values must produce a clear client error, not an application crash.
+
+Proposed pagination behavior: if `page` is valid but beyond the last available page, return an empty `items` array with the correct pagination metadata. A search with no matches is not an error.
+
+## 10. Frontend behavior
+
+The React UI should provide real inputs for:
+
+- Minimum price.
+- Maximum price.
+- Minimum bedrooms.
+- City.
+- Description keyword.
+- Target budget.
+
+It should also provide a search action and display ranked results for the current page. Each result must show, at minimum:
+
+- Address.
+- Price.
+- Bedroom count.
+- Relevance score.
+
+The UI should include:
+
+- A visible loading state while a request is in progress.
+- A useful no-results state when no listings match.
+- A useful error state when the API returns an error or cannot be reached.
+- Pagination controls that show the current page and allow moving between pages.
+- A way to submit updated search criteria.
+
+When search criteria change and a new search is submitted, reset pagination to page `1`.
+
+Use a Vite development proxy for `/api` requests if appropriate, so the frontend can call the backend without unnecessary CORS configuration during local development.
+
+## 11. Testing strategy
+
+Tests must be added alongside each feature as it is implemented. Do not defer all testing to the end.
+
+### Backend tests
+
+Cover at least:
+
+- No filters returns all supplied listings.
+- Each filter works independently.
+- Multiple filters combine correctly.
+- Minimum and maximum price boundaries are inclusive.
+- City matching ignores case and surrounding whitespace.
+- Keyword matching is case-insensitive and checks the description.
+- Target-budget and recency scoring produce expected scores using a fixed `Clock`.
+- Relevance ordering is descending.
+- Tied scores use the documented deterministic tie-breakers.
+- No matching listings returns an empty result.
+- `minPrice > maxPrice` is rejected.
+- Negative price or bedroom values are rejected.
+- Invalid target budget, page, and page size are rejected.
+- First page, final page, and page beyond the final page behave as specified.
+
+### Frontend tests
+
+Add focused tests for important UI behavior where practical, especially loading, empty, error, search submission, and pagination behavior. Do not build an elaborate frontend testing setup unless it adds clear value.
+
+## 12. Incremental implementation and commit strategy
+
+**Critical working rule: do not ask the AI agent to implement the entire specification in one task.** Implement one milestone at a time. Each milestone should result in a small, reviewable change, passing relevant tests, and a separate Git commit.
+
+The following order delivers a working end-to-end application early and adds requirements progressively.
+
+### Milestone 0 - Repository and application skeleton
+
+- Create the backend Spring Boot Maven project.
+- Create the frontend React + TypeScript Vite project.
+- Confirm both applications start locally.
+- Add the basic README and `.gitignore`.
+
+Suggested commit:
+
+```text
+chore: scaffold backend and frontend applications
+```
+
+### Milestone 1 - First end-to-end vertical slice
+
+- Load the supplied JSON dataset in the backend.
+- Add a simple endpoint that returns the listings without filters or ranking.
+- Build a basic React page that calls the endpoint and displays address, price, and bedrooms.
+- Add tests for JSON loading and the basic endpoint.
+
+Suggested commit:
+
+```text
+feat: load listings and display them in the UI
+```
+
+### Milestone 2 - Search filters
+
+- Add backend filtering for minimum price, maximum price, minimum bedrooms, city, and description keyword.
+- Add focused backend tests for each filter and combinations.
+- Add the corresponding React inputs and connect them to the API.
+- Reset the page to `1` when a new search is submitted.
+
+Suggested commit:
+
+```text
+feat: add listing search filters
+```
+
+### Milestone 3 - Relevance ranking
+
+- Agree on and document the scoring formula before coding this milestone.
+- Implement budget and recency scores and the combined relevance score.
+- Implement deterministic tie-breaking.
+- Add scoring and ordering tests using a fixed `Clock`.
+- Add target budget input and display relevance scores in the UI.
+
+Suggested commit:
+
+```text
+feat: rank listings by budget and recency
+```
+
+### Milestone 4 - Pagination
+
+- Add backend pagination after filtering and ranking.
+- Return pagination metadata.
+- Add tests for first page, final page, page beyond the end, and invalid page size.
+- Add frontend pagination controls.
+
+Suggested commit:
+
+```text
+feat: paginate ranked listing results
+```
+
+### Milestone 5 - Validation and UI states
+
+- Complete deliberate backend validation and consistent error responses.
+- Add tests for invalid filters and pagination inputs.
+- Implement loading, no-results, and error UI states.
+- Verify that failed requests do not leave the UI in a misleading state.
+
+Suggested commit:
+
+```text
+feat: handle invalid searches and UI request states
+```
+
+### Milestone 6 - Final verification and delivery
+
+- Run the complete backend and frontend test suites.
+- Manually verify the end-to-end user flow.
+- Finalize the README, including setup commands, run commands, test commands, API example, scoring formula, and trade-offs.
+- Confirm a clean Git working tree and create the requested project ZIP when the recruiter specifies the submission process.
+
+Suggested commit:
+
+```text
+docs: document setup, API, and ranking approach
+```
+
+### Definition of done for every milestone
+
+Before committing a milestone:
+
+1. The change satisfies only the milestone's stated scope.
+2. Relevant tests have been added or updated and pass.
+3. The application still runs.
+4. The code diff has been reviewed in WebStorm.
+5. No unrelated formatting, refactoring, dependencies, or generated files have slipped into the change.
+6. The engineer can explain the changed code and its trade-offs.
+7. The milestone is committed separately.
+
+Do not combine all milestones into one final commit. Keep commits small and meaningful. If a milestone proves too large, split it into smaller commits.
+
+## 13. Working agreement for Claude Code
+
+When using Claude Code on this project:
+
+- Read this specification and `CLAUDE.md` before starting a task.
+- Work on only the milestone explicitly requested by the engineer.
+- Before editing, summarize the intended changes and identify the files likely to change.
+- Do not implement future milestones preemptively.
+- Do not modify unrelated files or perform broad refactoring without approval.
+- Ask before adding a dependency or introducing a new architectural layer.
+- Add or update tests in the same milestone as the behavior they verify.
+- Run the relevant tests and report the exact commands and outcomes.
+- Summarize changed files, design decisions, assumptions, and any remaining issues.
+- Do not create Git commits unless the engineer explicitly asks. The engineer reviews and commits each milestone.
+
+## 14. Open decisions for review
+
+These are draft choices, not requirements prescribed by the assessment:
+
+1. Is `targetBudget` mandatory, or should ranking work without it?
+2. Are the proposed 70% budget / 30% recency weights appropriate?
+3. Should closeness to budget be rewarded equally above and below the target?
+4. Is a default `pageSize` of `5` appropriate for the supplied dataset?
+5. Should the UI show listing `status`, even though it is not a required minimum result field?
+6. Should page numbers beyond the last page return an empty page, as proposed, or be rejected?
+
+Resolve these decisions before implementing the affected behavior. Update this specification when an agreed decision changes.
