@@ -106,13 +106,13 @@ The search operation supports these inputs:
 | `minBedrooms` | Minimum bedroom count | Inclusive lower bound |
 | `city` | City name | Trim surrounding whitespace and compare without case sensitivity |
 | `keyword` | Free-text term | Trim surrounding whitespace and perform a case-insensitive substring match against `description` only |
-| `targetBudget` | User's target budget in USD | Used for relevance ranking, not as a hard price filter |
+| `targetBudget` | User's ideal property budget in USD | Required input for relevance ranking; it is separate from the price filters and does not exclude listings by itself |
 | `page` | Requested page number | Proposed one-based page numbering; default `1` |
 | `pageSize` | Number of results per page | Must be greater than zero; proposed default `5` |
 
-Filters should be combinable. A listing must satisfy every supplied filter to remain in the result set.
+The user enters `targetBudget` separately from the optional search filters. The UI should visually group it under a section such as **Relevance preferences**, rather than presenting it as another minimum/maximum price filter. It represents the buyer's ideal spending amount, not a hard affordability limit. For every ranked search, the user must provide a positive target budget.
 
-If a filter is omitted, that filter does not restrict the result set. An empty or whitespace-only city or keyword should be treated as not supplied.
+Filters should be combinable. A listing must satisfy every supplied filter to remain in the result set. If a filter is omitted, that filter does not restrict the result set. An empty or whitespace-only city or keyword should be treated as not supplied.
 
 Filtering happens before ranking. Ranking happens before pagination. This ensures that each page is a slice of the globally ranked matching result set, rather than a separately ranked subset.
 
@@ -158,11 +158,14 @@ Sort matching listings by:
 
 The final fields provide deterministic ordering when scores and dates are tied.
 
-### Scoring decisions to review
+### Agreed target-budget behavior
 
-- Confirm whether `targetBudget` should be mandatory or optional. Initial proposal: require a positive target budget for a ranked search because it is one of the requested user inputs.
+`targetBudget` is mandatory for every ranked search and must be greater than zero. It is entered in a separate **Relevance preferences** section of the search UI. It is not the same as `minPrice` or `maxPrice`, and it does not act as a hard price filter. It represents the buyer's ideal spending amount. It is a search-level input, not a global account-profile setting. Account profiles and saved searches are out of scope.
+
+### Scoring decisions still to review
+
 - Confirm the proposed 70% budget / 30% recency weighting.
-- Confirm whether the proposed budget score should reward closeness equally above and below budget. The current formula does.
+- Confirm whether the proposed budget score should reward closeness equally above and below the target budget. The current formula does.
 
 Do not change the scoring formula without updating this specification and its tests.
 
@@ -182,7 +185,7 @@ maxPrice
 minBedrooms
 city
 keyword
-targetBudget
+targetBudget (required; positive number)
 page
 pageSize
 ```
@@ -249,7 +252,7 @@ At minimum, validate the following deliberately:
 - `minPrice` and `maxPrice`, when supplied, cannot be negative.
 - `minPrice` cannot be greater than `maxPrice`.
 - `minBedrooms`, when supplied, cannot be negative.
-- `targetBudget` must be greater than zero if it is mandatory, as proposed above.
+- `targetBudget` is required for every ranked search and must be greater than zero.
 - `page` must be at least `1`.
 - `pageSize` must be greater than zero.
 - Invalid numeric values must produce a clear client error, not an application crash.
@@ -258,14 +261,15 @@ Proposed pagination behavior: if `page` is valid but beyond the last available p
 
 ## 10. Frontend behavior
 
-The React UI should provide real inputs for:
+The React UI should provide real inputs for the optional search filters:
 
 - Minimum price.
 - Maximum price.
 - Minimum bedrooms.
 - City.
 - Description keyword.
-- Target budget.
+
+The UI must also provide a **separate, required target-budget input** under a clearly differentiated section such as **Relevance preferences**. Label it as the user's ideal property budget and explain that it affects ranking, not eligibility. Do not place it visually alongside min/max price as though it were another hard search filter. The user must enter a positive target budget before requesting ranked results. This is a per-search input; do not add account-profile or saved-search functionality.
 
 It should also provide a search action and display ranked results for the current page. Each result must show, at minimum:
 
@@ -364,7 +368,7 @@ feat: add listing search filters
 - Implement budget and recency scores and the combined relevance score.
 - Implement deterministic tie-breaking.
 - Add scoring and ordering tests using a fixed `Clock`.
-- Add target budget input and display relevance scores in the UI.
+- Add the required target-budget input in a separate **Relevance preferences** section and display relevance scores in the UI.
 
 Suggested commit:
 
@@ -442,13 +446,14 @@ When using Claude Code on this project:
 
 ## 14. Open decisions for review
 
-These are draft choices, not requirements prescribed by the assessment:
+The following are draft design choices, not requirements prescribed by the assessment:
 
-1. Is `targetBudget` mandatory, or should ranking work without it?
-2. Are the proposed 70% budget / 30% recency weights appropriate?
-3. Should closeness to budget be rewarded equally above and below the target?
-4. Is a default `pageSize` of `5` appropriate for the supplied dataset?
-5. Should the UI show listing `status`, even though it is not a required minimum result field?
-6. Should page numbers beyond the last page return an empty page, as proposed, or be rejected?
+1. Are the proposed 70% budget / 30% recency weights appropriate?
+2. Should closeness to the ideal budget be rewarded equally above and below the target?
+3. Is a default `pageSize` of `5` appropriate for the supplied dataset?
+4. Should the UI show listing `status`, even though it is not a required minimum result field?
+5. Should page numbers beyond the last page return an empty page, as proposed, or be rejected?
 
-Resolve these decisions before implementing the affected behavior. Update this specification when an agreed decision changes.
+**Agreed decision:** `targetBudget` is required for ranked searches, entered separately from the optional price filters under **Relevance preferences**, and used for ranking rather than as a hard price filter.
+
+Resolve the remaining decisions before implementing the affected behavior. Update this specification when an agreed decision changes.
