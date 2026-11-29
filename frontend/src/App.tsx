@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Listing } from './types'
+import type { SearchCriteria } from './searchCriteria'
+import { canonicalSearchString, searchCriteriaFromParams } from './searchCriteria'
+import SearchForm from './SearchForm'
 import './App.css'
 
 type RequestState =
@@ -13,14 +16,31 @@ const currencyFormatter = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 })
 
+function readAppliedCriteria(): SearchCriteria {
+  return searchCriteriaFromParams(new URLSearchParams(window.location.search))
+}
+
 function App() {
   const [state, setState] = useState<RequestState>({ status: 'loading' })
+  const [locationSearch, setLocationSearch] = useState(() => canonicalSearchString(readAppliedCriteria()))
+  const [formInitialValues, setFormInitialValues] = useState<SearchCriteria>(readAppliedCriteria)
+
+  useEffect(() => {
+    const onPopState = () => {
+      const criteria = readAppliedCriteria()
+      setLocationSearch(canonicalSearchString(criteria))
+      setFormInitialValues(criteria)
+    }
+
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     setState({ status: 'loading' })
 
-    fetch('/api/listings', { signal: controller.signal })
+    fetch(`/api/listings/search${locationSearch}`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) {
           throw new Error(`Request failed with status ${response.status}`)
@@ -28,10 +48,13 @@ function App() {
         return response.json() as Promise<Listing[]>
       })
       .then((listings) => {
+        if (controller.signal.aborted) {
+          return
+        }
         setState({ status: 'success', listings })
       })
       .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') {
+        if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
           return
         }
         setState({
@@ -43,11 +66,23 @@ function App() {
     return () => {
       controller.abort()
     }
-  }, [])
+  }, [locationSearch])
+
+  function handleSearchSubmit(criteria: SearchCriteria) {
+    const newCanonical = canonicalSearchString(criteria)
+    if (newCanonical !== locationSearch) {
+      window.history.pushState(null, '', `${window.location.pathname}${newCanonical}${window.location.hash}`)
+    }
+    setFormInitialValues(criteria)
+    setLocationSearch(newCanonical)
+  }
+
+  const searchForm = <SearchForm initialValues={formInitialValues} onSubmit={handleSearchSubmit} />
 
   if (state.status === 'loading') {
     return (
       <main>
+        {searchForm}
         <p role="status">Loading listings…</p>
       </main>
     )
@@ -56,6 +91,7 @@ function App() {
   if (state.status === 'error') {
     return (
       <main>
+        {searchForm}
         <p role="alert">Couldn't load listings: {state.message}</p>
       </main>
     )
@@ -64,6 +100,7 @@ function App() {
   if (state.listings.length === 0) {
     return (
       <main>
+        {searchForm}
         <h1>Property Listings</h1>
         <p>No listings are available right now.</p>
       </main>
@@ -72,6 +109,7 @@ function App() {
 
   return (
     <main>
+      {searchForm}
       <h1>Property Listings</h1>
       <ul className="listing-list">
         {state.listings.map((listing) => (
