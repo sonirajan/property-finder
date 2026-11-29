@@ -45,6 +45,14 @@ Do not add out-of-scope functionality unless a later requirement justifies it.
 - **Development environment:** WebStorm with Claude Code.
 - **Version control:** Git and GitHub.
 
+### Why Vite instead of Webpack
+
+Use Vite for the initial frontend setup. It provides a straightforward React + TypeScript starting point, an integrated development server, and a production build with relatively little configuration. That lets the project focus on the assessment's search behavior, API integration, ranking, pagination, and error handling.
+
+Webpack is a capable and valid alternative, and the engineer has some familiarity with it. However, this assessment does not require a custom bundling pipeline, specialized loaders, advanced plugin configuration, or other Webpack-specific capabilities. Choosing Webpack would add setup and configuration work without solving a requirement that Vite cannot meet. The decision is about keeping this project small and focused, not about claiming that Webpack is inferior or unsuitable in general.
+
+Do not switch bundlers or introduce custom build configuration unless a concrete project requirement justifies it.
+
 Use a lightweight implementation. Avoid adding dependencies or architectural layers without a clear benefit for this assessment.
 
 ## 4. Repository layout
@@ -298,7 +306,7 @@ Use a Vite development proxy for `/api` requests if appropriate, so the frontend
 
 ## 11. Testing strategy
 
-Tests must be added alongside each feature as it is implemented. Do not defer all testing to the end.
+Automated tests for core business behavior must be added alongside each backend feature as it is implemented. Do not defer the required backend test coverage to the end. Frontend behavior will be verified through production builds and manual end-to-end checks in the initial scope; dedicated component tests are deferred as described below.
 
 ### Backend tests
 
@@ -321,9 +329,17 @@ Cover at least:
 - First page and final page behave as specified.
 - A valid page beyond the final page returns HTTP `200 OK` with an empty `items` array and correct metadata.
 
-### Frontend tests
+### Frontend verification and deferred component tests
 
-Add focused tests for important UI behavior where practical, especially loading, empty, error, search submission, and pagination behavior. Do not build an elaborate frontend testing setup unless it adds clear value.
+Do not introduce a dedicated frontend component-testing framework (such as Vitest with React Testing Library) in the initial implementation. The assessment explicitly requires an automated test suite for core logic and edge cases; the search, filtering, scoring, validation, and pagination business rules will be covered primarily by the backend JUnit suite. Given the limited scope and time, a separate React component-testing setup is not an initial priority.
+
+This does not mean the frontend can go unverified. For each relevant milestone:
+
+- Run the frontend production build (for example, `npm run build`) and fix build or type-checking errors.
+- Manually verify the end-to-end UI flows in the browser, including search submission, displayed results, loading, no-results, error, and pagination behavior as those features are implemented.
+- Verify that the UI calls the real backend API rather than relying on hard-coded sample results.
+
+Reconsider automated component tests if the UI becomes substantially more complex, if a later requirement makes component behavior difficult to verify manually, or if time remains after the required backend tests and end-to-end behavior are complete. Do not add frontend testing dependencies preemptively.
 
 ## 12. Incremental implementation and commit strategy
 
@@ -411,8 +427,8 @@ feat: handle invalid searches and UI request states
 
 ### Milestone 6 - Final verification and delivery
 
-- Run the complete backend and frontend test suites.
-- Manually verify the end-to-end user flow.
+- Run the complete backend JUnit test suite.
+- Run the frontend production build and manually verify the end-to-end user flow; a dedicated frontend component-test suite is deferred in the initial scope.
 - Finalize the README, including setup commands, run commands, test commands, API example, scoring formula, and trade-offs.
 - Confirm a clean Git working tree and create the requested project ZIP when the recruiter specifies the submission process.
 
@@ -446,7 +462,7 @@ When using Claude Code on this project:
 - Do not implement future milestones preemptively.
 - Do not modify unrelated files or perform broad refactoring without approval.
 - Ask before adding a dependency or introducing a new architectural layer.
-- Add or update tests in the same milestone as the behavior they verify.
+- Add or update backend automated tests in the same milestone as the business behavior they verify. For the frontend, run build checks and manually verify the relevant user flows; do not add component-testing dependencies unless explicitly approved.
 - Run the relevant tests and report the exact commands and outcomes.
 - Summarize changed files, design decisions, assumptions, and any remaining issues.
 - Do not create Git commits unless the engineer explicitly asks. The engineer reviews and commits each milestone.
@@ -463,6 +479,8 @@ The following decisions are approved for the initial implementation:
 
 **Other agreed decisions:**
 
+- Use Vite rather than Webpack for the initial React + TypeScript setup because it meets the assessment's needs with less configuration. Webpack remains a valid alternative, but no current requirement justifies its additional setup.
+- Defer a dedicated React component-testing framework in the initial scope. Prioritize the required backend JUnit tests, while still running frontend production builds and manually verifying UI/API integration and user flows. Reconsider component tests if later complexity or requirements justify them.
 - `targetBudget` is required for ranked searches, entered separately from the optional price filters under **Relevance preferences**, and used for ranking rather than as a hard price filter. It is a per-search preference, not an account-profile setting.
 - Relevance scoring uses 70% budget suitability and 30% listing recency, with the formula and edge-case behavior documented in Section 7.
 - The default `pageSize` is `5`; clients may request another positive page size.
