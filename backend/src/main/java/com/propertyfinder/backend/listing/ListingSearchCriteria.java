@@ -19,6 +19,19 @@ public record ListingSearchCriteria(
     public ListingSearchCriteria {
         city = normalize(city);
         keyword = normalize(keyword);
+
+        if (minPrice != null && minPrice.signum() < 0) {
+            throw new InvalidSearchParameterException("minPrice must not be negative");
+        }
+        if (maxPrice != null && maxPrice.signum() < 0) {
+            throw new InvalidSearchParameterException("maxPrice must not be negative");
+        }
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new InvalidSearchParameterException("minPrice must be less than or equal to maxPrice");
+        }
+        if (minBedrooms != null && minBedrooms < 0) {
+            throw new InvalidSearchParameterException("minBedrooms must not be negative");
+        }
     }
 
     private static String normalize(String value) {

@@ -79,9 +79,8 @@ public class ListingService {
      *       {@link RankedListing#relevanceScore()} is {@code null}.</li>
      *   <li>{@code targetBudget <= 0}: rejected — the scoring formula
      *       divides by {@code targetBudget}, so a non-positive value has no
-     *       usable result. Throws {@link IllegalArgumentException}; mapping
-     *       this to an HTTP response is the controller's responsibility
-     *       once the endpoint accepts this parameter.</li>
+     *       usable result. Throws {@link InvalidSearchParameterException},
+     *       mapped to a {@code 400} by {@link ApiExceptionHandler}.</li>
      *   <li>otherwise: every match is scored and sorted by relevance score
      *       descending (full precision), then by {@code listedDate}
      *       descending, {@code source} ascending, {@code id} ascending for
@@ -100,7 +99,7 @@ public class ListingService {
         }
 
         if (targetBudget.signum() <= 0) {
-            throw new IllegalArgumentException("targetBudget must be greater than zero");
+            throw new InvalidSearchParameterException("targetBudget must be greater than zero");
         }
 
         return matches.stream()
@@ -123,12 +122,12 @@ public class ListingService {
      * complete, already-ordered list, so relevance ordering is never
      * disturbed by paging.
      *
-     * @throws IllegalArgumentException if {@code page} or {@code pageSize} is less than 1
+     * @throws InvalidSearchParameterException if {@code page} or {@code pageSize} is less than 1
      */
     public PagedListingResponse searchPage(ListingSearchCriteria criteria, BigDecimal targetBudget,
                                             int page, int pageSize) {
         if (page < 1 || pageSize < 1) {
-            throw new IllegalArgumentException("page and pageSize must be at least 1");
+            throw new InvalidSearchParameterException("page and pageSize must be at least 1");
         }
 
         List<RankedListing> all = rank(criteria, targetBudget);
