@@ -335,4 +335,185 @@ class ListingServiceTest {
                 "Test description"
         );
     }
+
+    @Test
+    void searchPageDefaultsReturnAllResultsOnOnePageWhenTheyFit() {
+        List<Listing> listings = List.of(
+                rankableListing("A1", "MLS_A", "2026-01-01"),
+                rankableListing("A2", "MLS_A", "2026-01-01"),
+                rankableListing("A3", "MLS_A", "2026-01-01"));
+        when(listingDataLoader.findAll()).thenReturn(listings);
+
+        PagedListingResponse response = listingService.searchPage(
+                new ListingSearchCriteria(null, null, null, null, null), null, 1, 5);
+
+        assertThat(response.items()).extracting(ranked -> ranked.listing().id())
+                .containsExactly("A1", "A2", "A3");
+        assertThat(response.page()).isEqualTo(1);
+        assertThat(response.pageSize()).isEqualTo(5);
+        assertThat(response.totalItems()).isEqualTo(3);
+        assertThat(response.totalPages()).isEqualTo(1);
+    }
+
+    @Test
+    void searchPageReturnsCorrectSliceForFirstSecondAndLastPage() {
+        List<Listing> listings = sevenListingsInOrder();
+        when(listingDataLoader.findAll()).thenReturn(listings);
+        ListingSearchCriteria criteria = new ListingSearchCriteria(null, null, null, null, null);
+
+        PagedListingResponse first = listingService.searchPage(criteria, null, 1, 3);
+        PagedListingResponse second = listingService.searchPage(criteria, null, 2, 3);
+        PagedListingResponse last = listingService.searchPage(criteria, null, 3, 3);
+
+        assertThat(first.items()).extracting(r -> r.listing().id()).containsExactly("A1", "A2", "A3");
+        assertThat(second.items()).extracting(r -> r.listing().id()).containsExactly("A4", "A5", "A6");
+        assertThat(last.items()).extracting(r -> r.listing().id()).containsExactly("A7");
+        assertThat(first.totalItems()).isEqualTo(7);
+        assertThat(first.totalPages()).isEqualTo(3);
+    }
+
+    @Test
+    void searchPageWithACountExactlyDivisibleByPageSizeHasNoPhantomTrailingPage() {
+        List<Listing> listings = List.of(
+                rankableListing("A1", "MLS_A", "2026-01-01"),
+                rankableListing("A2", "MLS_A", "2026-01-01"),
+                rankableListing("A3", "MLS_A", "2026-01-01"),
+                rankableListing("A4", "MLS_A", "2026-01-01"),
+                rankableListing("A5", "MLS_A", "2026-01-01"),
+                rankableListing("A6", "MLS_A", "2026-01-01"));
+        when(listingDataLoader.findAll()).thenReturn(listings);
+        ListingSearchCriteria criteria = new ListingSearchCriteria(null, null, null, null, null);
+
+        PagedListingResponse second = listingService.searchPage(criteria, null, 2, 3);
+
+        assertThat(second.totalPages()).isEqualTo(2);
+        assertThat(second.items()).extracting(r -> r.listing().id()).containsExactly("A4", "A5", "A6");
+    }
+
+    @Test
+    void searchPageOfAnEmptyResultSetReturnsZeroTotalPages() {
+        when(listingDataLoader.findAll()).thenReturn(
+                List.of(rankableListing("A1", "MLS_A", "2026-01-01")));
+
+        PagedListingResponse response = listingService.searchPage(
+                new ListingSearchCriteria(null, null, null, "Nowhere", null), null, 1, 5);
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.totalItems()).isEqualTo(0);
+        assertThat(response.totalPages()).isEqualTo(0);
+    }
+
+    @Test
+    void searchPageBeyondTheLastPageReturnsEmptyItemsWithAccurateMetadata() {
+        List<Listing> listings = List.of(
+                rankableListing("A1", "MLS_A", "2026-01-01"),
+                rankableListing("A2", "MLS_A", "2026-01-01"),
+                rankableListing("A3", "MLS_A", "2026-01-01"));
+        when(listingDataLoader.findAll()).thenReturn(listings);
+
+        PagedListingResponse response = listingService.searchPage(
+                new ListingSearchCriteria(null, null, null, null, null), null, 4, 5);
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.page()).isEqualTo(4);
+        assertThat(response.totalItems()).isEqualTo(3);
+        assertThat(response.totalPages()).isEqualTo(1);
+    }
+
+    @Test
+    void searchPageRejectsAZeroOrNegativePage() {
+        // No stubbing needed: validation rejects before listingDataLoader is ever consulted.
+        ListingSearchCriteria criteria = new ListingSearchCriteria(null, null, null, null, null);
+
+        assertThatThrownBy(() -> listingService.searchPage(criteria, null, 0, 5))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> listingService.searchPage(criteria, null, -1, 5))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void searchPageRejectsAZeroOrNegativePageSize() {
+        // No stubbing needed: validation rejects before listingDataLoader is ever consulted.
+        ListingSearchCriteria criteria = new ListingSearchCriteria(null, null, null, null, null);
+
+        assertThatThrownBy(() -> listingService.searchPage(criteria, null, 1, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> listingService.searchPage(criteria, null, 1, -5))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void searchPageAppliesFiltersBeforePagination() {
+        Listing inSpringfield = searchableListing("A1", "active", "Springfield", "500000", 3, "desc");
+        Listing inFairfax = searchableListing("A2", "active", "Fairfax", "500000", 3, "desc");
+        when(listingDataLoader.findAll()).thenReturn(List.of(inSpringfield, inFairfax));
+
+        PagedListingResponse response = listingService.searchPage(
+                new ListingSearchCriteria(null, null, null, "Springfield", null), null, 1, 5);
+
+        assertThat(response.items()).extracting(r -> r.listing().id()).containsExactly("A1");
+        assertThat(response.totalItems()).isEqualTo(1);
+    }
+
+    @Test
+    void searchPageAppliesRankingBeforePaginationSoPage2IsTheNextRankedItemsNotARandomSubset() {
+        BigDecimal targetBudget = new BigDecimal("500000");
+        Listing first = rankableListing("A1", "MLS_A", "2026-01-01");
+        Listing second = rankableListing("A2", "MLS_A", "2026-01-01");
+        Listing third = rankableListing("A3", "MLS_A", "2026-01-01");
+        Listing fourth = rankableListing("A4", "MLS_A", "2026-01-01");
+        when(listingDataLoader.findAll()).thenReturn(List.of(fourth, third, second, first));
+        when(relevanceScorer.score(eq(first), eq(targetBudget))).thenReturn(90.0);
+        when(relevanceScorer.score(eq(second), eq(targetBudget))).thenReturn(70.0);
+        when(relevanceScorer.score(eq(third), eq(targetBudget))).thenReturn(50.0);
+        when(relevanceScorer.score(eq(fourth), eq(targetBudget))).thenReturn(30.0);
+
+        PagedListingResponse page1 = listingService.searchPage(
+                new ListingSearchCriteria(null, null, null, null, null), targetBudget, 1, 2);
+        PagedListingResponse page2 = listingService.searchPage(
+                new ListingSearchCriteria(null, null, null, null, null), targetBudget, 2, 2);
+
+        assertThat(page1.items()).extracting(r -> r.listing().id()).containsExactly("A1", "A2");
+        assertThat(page2.items()).extracting(r -> r.listing().id()).containsExactly("A3", "A4");
+    }
+
+    @Test
+    void searchPageWithoutTargetBudgetPreservesOriginalOrderAcrossPages() {
+        List<Listing> listings = sevenListingsInOrder();
+        when(listingDataLoader.findAll()).thenReturn(listings);
+
+        PagedListingResponse second = listingService.searchPage(
+                new ListingSearchCriteria(null, null, null, null, null), null, 2, 3);
+
+        assertThat(second.items()).extracting(r -> r.listing().id()).containsExactly("A4", "A5", "A6");
+        assertThat(second.items()).allMatch(r -> r.relevanceScore() == null);
+    }
+
+    @Test
+    void walkingEveryPageCollectsEachListingExactlyOnceWithNoDuplicatesOrGaps() {
+        List<Listing> listings = sevenListingsInOrder();
+        when(listingDataLoader.findAll()).thenReturn(listings);
+        ListingSearchCriteria criteria = new ListingSearchCriteria(null, null, null, null, null);
+        int pageSize = 3;
+        int totalPages = listingService.searchPage(criteria, null, 1, pageSize).totalPages();
+
+        List<String> collectedIds = new java.util.ArrayList<>();
+        for (int page = 1; page <= totalPages; page++) {
+            PagedListingResponse response = listingService.searchPage(criteria, null, page, pageSize);
+            response.items().forEach(r -> collectedIds.add(r.listing().id()));
+        }
+
+        assertThat(collectedIds).containsExactly("A1", "A2", "A3", "A4", "A5", "A6", "A7");
+    }
+
+    private static List<Listing> sevenListingsInOrder() {
+        return List.of(
+                rankableListing("A1", "MLS_A", "2026-01-01"),
+                rankableListing("A2", "MLS_A", "2026-01-01"),
+                rankableListing("A3", "MLS_A", "2026-01-01"),
+                rankableListing("A4", "MLS_A", "2026-01-01"),
+                rankableListing("A5", "MLS_A", "2026-01-01"),
+                rankableListing("A6", "MLS_A", "2026-01-01"),
+                rankableListing("A7", "MLS_A", "2026-01-01"));
+    }
 }

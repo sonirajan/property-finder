@@ -116,6 +116,34 @@ public class ListingService {
                 .toList();
     }
 
+    /**
+     * Slices the fully filtered and ranked (or unranked) result set into one
+     * page. Pagination is applied strictly after {@link #rank}, never
+     * before it — {@code items} is always a contiguous slice of the
+     * complete, already-ordered list, so relevance ordering is never
+     * disturbed by paging.
+     *
+     * @throws IllegalArgumentException if {@code page} or {@code pageSize} is less than 1
+     */
+    public PagedListingResponse searchPage(ListingSearchCriteria criteria, BigDecimal targetBudget,
+                                            int page, int pageSize) {
+        if (page < 1 || pageSize < 1) {
+            throw new IllegalArgumentException("page and pageSize must be at least 1");
+        }
+
+        List<RankedListing> all = rank(criteria, targetBudget);
+        int totalItems = all.size();
+        int totalPages = totalItems == 0 ? 0 : 1 + (totalItems - 1) / pageSize;
+
+        // long avoids int overflow for a large page * pageSize combination.
+        long fromIndex = (long) (page - 1) * pageSize;
+        List<RankedListing> items = fromIndex >= totalItems
+                ? List.of()
+                : all.subList((int) fromIndex, (int) Math.min(fromIndex + pageSize, totalItems));
+
+        return new PagedListingResponse(items, page, pageSize, totalItems, totalPages);
+    }
+
     private record Scored(Listing listing, double relevanceScore) {
     }
 }

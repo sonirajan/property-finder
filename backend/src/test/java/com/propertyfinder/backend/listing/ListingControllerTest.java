@@ -40,35 +40,40 @@ class ListingControllerTest {
     private ObjectMapper objectMapper;
 
     @Test
-    void noParamsReturnsAllElevenActiveListingsAsJson() throws Exception {
+    void noParamsReturnsTheFirstPageOfFiveActiveListingsInsideTheEnvelope() throws Exception {
         mockMvc.perform(get("/api/listings/search"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.length()").value(11))
-                .andExpect(jsonPath("$[?(@.status=='pending')]").isEmpty())
-                .andExpect(jsonPath("$[?(@.status=='sold')]").isEmpty());
+                .andExpect(jsonPath("$.items.length()").value(5))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.pageSize").value(5))
+                .andExpect(jsonPath("$.totalItems").value(11))
+                .andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.items[?(@.status=='pending')]").isEmpty())
+                .andExpect(jsonPath("$.items[?(@.status=='sold')]").isEmpty());
     }
 
     @Test
-    void serializesKnownListingFieldsCorrectly() throws Exception {
+    void serializesKnownListingFieldsCorrectlyInsideItems() throws Exception {
         mockMvc.perform(get("/api/listings/search"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id=='A1')].source").value("MLS_A"))
-                .andExpect(jsonPath("$[?(@.id=='A1')].address").value("123 Main St, Apt 4B"))
-                .andExpect(jsonPath("$[?(@.id=='A1')].price").value(450000))
-                .andExpect(jsonPath("$[?(@.id=='A1')].bedrooms").value(2))
-                .andExpect(jsonPath("$[?(@.id=='A1')].status").value("active"));
+                .andExpect(jsonPath("$.items[?(@.id=='A1')].source").value("MLS_A"))
+                .andExpect(jsonPath("$.items[?(@.id=='A1')].address").value("123 Main St, Apt 4B"))
+                .andExpect(jsonPath("$.items[?(@.id=='A1')].price").value(450000))
+                .andExpect(jsonPath("$.items[?(@.id=='A1')].bedrooms").value(2))
+                .andExpect(jsonPath("$.items[?(@.id=='A1')].status").value("active"));
     }
 
     @Test
-    void withoutTargetBudgetTheResponseShapeFieldSetOrderAndMissingScoreExactlyMatchTheOldBehavior()
+    void withoutTargetBudgetEachItemsFieldSetAndMissingScoreExactlyMatchThePreMilestone4Shape()
             throws Exception {
-        String body = mockMvc.perform(get("/api/listings/search"))
+        String body = mockMvc.perform(get("/api/listings/search").param("pageSize", "20"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andReturn().getResponse().getContentAsString();
 
-        JsonNode items = objectMapper.readTree(body);
+        JsonNode envelope = objectMapper.readTree(body);
+        JsonNode items = envelope.get("items");
         assertThat(items.size()).isEqualTo(11);
 
         List<String> actualOrder = new ArrayList<>();
@@ -89,11 +94,13 @@ class ListingControllerTest {
     }
 
     @Test
-    void singleFilterReturnsOnlyMatchingListings() throws Exception {
+    void singleFilterReturnsOnlyMatchingListingsInItems() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("city", "Springfield"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(4))
-                .andExpect(jsonPath("$[?(@.city != 'Springfield')]").isEmpty());
+                .andExpect(jsonPath("$.items.length()").value(4))
+                .andExpect(jsonPath("$.totalItems").value(4))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items[?(@.city != 'Springfield')]").isEmpty());
     }
 
     @Test
@@ -102,17 +109,19 @@ class ListingControllerTest {
                         .param("city", "Springfield")
                         .param("minBedrooms", "3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[?(@.id=='A2')]").exists())
-                .andExpect(jsonPath("$[?(@.id=='B8')]").exists());
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[?(@.id=='A2')]").exists())
+                .andExpect(jsonPath("$.items[?(@.id=='B8')]").exists());
     }
 
     @Test
-    void validSearchWithNoMatchesReturnsOkAndEmptyArray() throws Exception {
+    void validSearchWithNoMatchesReturnsOkWithEmptyItemsAndZeroTotalPages() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("city", "Nowhereville"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.totalItems").value(0))
+                .andExpect(jsonPath("$.totalPages").value(0));
     }
 
     @Test
@@ -129,11 +138,13 @@ class ListingControllerTest {
 
     @Test
     void targetBudgetProducesNonIncreasingRelevanceScoresWithTopLevelFieldsAndNumericScores() throws Exception {
-        String body = mockMvc.perform(get("/api/listings/search").param("targetBudget", "500000"))
+        String body = mockMvc.perform(get("/api/listings/search")
+                        .param("targetBudget", "500000")
+                        .param("pageSize", "20"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        JsonNode items = objectMapper.readTree(body);
+        JsonNode items = objectMapper.readTree(body).get("items");
         assertThat(items.size()).isGreaterThan(0);
 
         List<Double> scores = new ArrayList<>();
@@ -155,18 +166,21 @@ class ListingControllerTest {
     void targetBudgetDoesNotBypassActiveOnlyEligibility() throws Exception {
         // A7 (Chantilly, pending) lists at exactly 540000 — a perfect budget match if eligibility
         // didn't apply. It must still be absent.
-        mockMvc.perform(get("/api/listings/search").param("targetBudget", "540000"))
+        mockMvc.perform(get("/api/listings/search")
+                        .param("targetBudget", "540000")
+                        .param("pageSize", "20"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id=='A7')]").doesNotExist());
+                .andExpect(jsonPath("$.items[?(@.id=='A7')]").doesNotExist());
     }
 
     @Test
     void targetBudgetCombinedWithAFilterStillRespectsEligibilityFiltering() throws Exception {
         mockMvc.perform(get("/api/listings/search")
                         .param("targetBudget", "500000")
-                        .param("minPrice", "500000"))
+                        .param("minPrice", "500000")
+                        .param("pageSize", "20"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.price < 500000)]").isEmpty());
+                .andExpect(jsonPath("$.items[?(@.price < 500000)]").isEmpty());
     }
 
     @Test
@@ -176,19 +190,19 @@ class ListingControllerTest {
                         .param("city", "Springfield")
                         .param("minBedrooms", "3"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[?(@.id=='A2')]").exists())
-                .andExpect(jsonPath("$[?(@.id=='B8')]").exists())
-                .andExpect(jsonPath("$[?(@.relevanceScore)]").exists());
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[?(@.id=='A2')]").exists())
+                .andExpect(jsonPath("$.items[?(@.id=='B8')]").exists())
+                .andExpect(jsonPath("$.items[?(@.relevanceScore)]").exists());
     }
 
     @Test
-    void targetBudgetWithAFilterCombinationMatchingNothingReturnsOkAndEmptyArray() throws Exception {
+    void targetBudgetWithAFilterCombinationMatchingNothingReturnsOkAndEmptyItems() throws Exception {
         mockMvc.perform(get("/api/listings/search")
                         .param("targetBudget", "500000")
                         .param("city", "Nowhereville"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.items.length()").value(0));
     }
 
     @Test
@@ -207,5 +221,98 @@ class ListingControllerTest {
     void malformedTargetBudgetReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("targetBudget", "abc"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // --- Milestone 4: pagination ---
+
+    @Test
+    void explicitPageAndPageSizeBindCorrectlyAndReturnTheExpectedSlice() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("page", "2").param("pageSize", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.pageSize").value(5))
+                .andExpect(jsonPath("$.items.length()").value(5))
+                .andExpect(jsonPath("$.items[?(@.id=='B9')]").exists())
+                .andExpect(jsonPath("$.items[?(@.id=='A1')]").doesNotExist());
+    }
+
+    @Test
+    void lastPageReturnsOnlyTheRemainingPartialPage() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("page", "3").param("pageSize", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value("A6"));
+    }
+
+    @Test
+    void positiveOutOfRangePageReturnsOkWithEmptyItemsAndAccurateMetadata() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("page", "99").param("pageSize", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.page").value(99))
+                .andExpect(jsonPath("$.pageSize").value(5))
+                .andExpect(jsonPath("$.totalItems").value(11))
+                .andExpect(jsonPath("$.totalPages").value(3));
+    }
+
+    @Test
+    void zeroPageReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("page", "0"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void negativePageReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("page", "-1"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void zeroPageSizeReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("pageSize", "0"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void negativePageSizeReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("pageSize", "-5"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void nonNumericPageReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("page", "abc"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rankedResultsArePaginatedAfterRankingNotBeforeIt() throws Exception {
+        String body = mockMvc.perform(get("/api/listings/search")
+                        .param("targetBudget", "500000")
+                        .param("page", "1")
+                        .param("pageSize", "20"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode fullPage = objectMapper.readTree(body).get("items");
+        List<Double> fullScores = new ArrayList<>();
+        for (JsonNode item : fullPage) {
+            fullScores.add(item.get("relevanceScore").asDouble());
+        }
+
+        String page2Body = mockMvc.perform(get("/api/listings/search")
+                        .param("targetBudget", "500000")
+                        .param("page", "2")
+                        .param("pageSize", "5"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode page2Items = objectMapper.readTree(page2Body).get("items");
+        List<Double> page2Scores = new ArrayList<>();
+        for (JsonNode item : page2Items) {
+            page2Scores.add(item.get("relevanceScore").asDouble());
+        }
+
+        // Page 2 (pageSize 5) must be exactly scores[5..9] of the globally ranked full set —
+        // proving pagination sliced the already-ranked list rather than re-ranking a page.
+        assertThat(page2Scores).isEqualTo(fullScores.subList(5, 10));
     }
 }
