@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This repository is a take-home full-stack assessment. **All milestones (0 through the combined final Milestone 5) are implemented and tested**: scaffolding, the unfiltered listing endpoint, the five search filters with shareable URL state, budget/recency relevance ranking, pagination, and consistent semantic validation with structured `{status, error, message}` error responses. The full specification lives in `docs/spec.md` — read it before doing any work here; it is the source of truth and takes precedence over any summary below.
+This repository is a full-stack property search application. **All milestones (0 through the combined final Milestone 5) are implemented and tested**: scaffolding, the unfiltered listing endpoint, the five search filters with shareable URL state, budget/recency relevance ranking, pagination, and consistent semantic validation with structured `{status, error, message}` error responses. The full specification lives in `docs/spec.md` — read it before doing any work here; it is the source of truth and takes precedence over any summary below.
 
 ## Working agreement (from docs/spec.md §13)
 
@@ -21,7 +21,7 @@ This repository is a take-home full-stack assessment. **All milestones (0 throug
 
 - **Backend:** Java 21, Spring Boot 4.2.0, Maven Wrapper, JUnit 5, under `backend/` (`pom.xml`, `src/main/java`, `src/main/resources/listings.json`, `src/test/java`).
 - **Frontend:** React 19, TypeScript, Vite, under `frontend/` (`package.json`, `src/`). A Vite dev proxy forwards `/api` to the backend so the frontend can call it locally without CORS configuration.
-- Avoid adding dependencies or architectural layers beyond what's needed for this assessment.
+- Avoid adding dependencies or architectural layers beyond what's needed for this project.
 
 Confirmed actual commands: `./mvnw test` and `./mvnw spring-boot:run` (from `backend/`) — use the Maven Wrapper, not a global `mvn`, as the standard command. `npm install`, `npm run dev`, and `npm run build` (from `frontend/`). Do not add a frontend test runner (`npm test`, Vitest, etc.) — see Testing strategy below.
 

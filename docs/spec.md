@@ -2,13 +2,13 @@
 
 **Status:** Updated draft - approved decisions incorporated  
 **Project:** `property-finder`  
-**Purpose:** Take-home full-stack software engineering assessment
+**Purpose:** Full-stack property search application
 
 ## 1. Objective
 
 Build a small, runnable full-stack application that lets a user search a collection of property listings, filter the results, rank matching listings by relevance using target budget and listing recency, and navigate through paginated results.
 
-The implementation should prioritize correctness, understandable code, meaningful tests, and the ability to extend the solution during a live engineering discussion. Visual polish and infrastructure are secondary.
+The implementation should prioritize correctness, understandable code, meaningful tests, and the ability to extend the solution going forward. Visual polish and infrastructure are secondary.
 
 ## 2. Scope
 
@@ -47,13 +47,13 @@ Do not add out-of-scope functionality unless a later requirement justifies it.
 
 ### Why Vite instead of Webpack
 
-Use Vite for the initial frontend setup. It provides a straightforward React + TypeScript starting point, an integrated development server, and a production build with relatively little configuration. That lets the project focus on the assessment's search behavior, API integration, ranking, pagination, and error handling.
+Use Vite for the initial frontend setup. It provides a straightforward React + TypeScript starting point, an integrated development server, and a production build with relatively little configuration. That lets the project focus on its search behavior, API integration, ranking, pagination, and error handling.
 
-Webpack is a capable and valid alternative, and the engineer has some familiarity with it. However, this assessment does not require a custom bundling pipeline, specialized loaders, advanced plugin configuration, or other Webpack-specific capabilities. Choosing Webpack would add setup and configuration work without solving a requirement that Vite cannot meet. The decision is about keeping this project small and focused, not about claiming that Webpack is inferior or unsuitable in general.
+Webpack is a capable and valid alternative, and the engineer has some familiarity with it. However, this project does not require a custom bundling pipeline, specialized loaders, advanced plugin configuration, or other Webpack-specific capabilities. Choosing Webpack would add setup and configuration work without solving a requirement that Vite cannot meet. The decision is about keeping this project small and focused, not about claiming that Webpack is inferior or unsuitable in general.
 
 Do not switch bundlers or introduce custom build configuration unless a concrete project requirement justifies it.
 
-Use a lightweight implementation. Avoid adding dependencies or architectural layers without a clear benefit for this assessment.
+Use a lightweight implementation. Avoid adding dependencies or architectural layers without a clear benefit for this project.
 
 ## 4. Repository layout
 
@@ -128,7 +128,7 @@ Apply the active-status eligibility rule and user-supplied filters before rankin
 
 ## 7. Relevance ranking
 
-The assessment requires ranking to use both `targetBudget` and listing recency, but does not prescribe an exact formula. The formula below is the agreed initial approach for this assessment. It is a deliberate, explainable product decision, not a formula prescribed by the assessment.
+Ranking uses both `targetBudget` and listing recency; no single exact formula is required. The formula below is the agreed initial approach for this project. It is a deliberate, explainable product decision, not an externally prescribed formula.
 
 ### Approved scoring formula
 
@@ -331,7 +331,7 @@ Cover at least:
 
 ### Frontend verification and deferred component tests
 
-Do not introduce a dedicated frontend component-testing framework (such as Vitest with React Testing Library) in the initial implementation. The assessment explicitly requires an automated test suite for core logic and edge cases; the search, filtering, scoring, validation, and pagination business rules will be covered primarily by the backend JUnit suite. Given the limited scope and time, a separate React component-testing setup is not an initial priority.
+Do not introduce a dedicated frontend component-testing framework (such as Vitest with React Testing Library) in the initial implementation. This project requires an automated test suite for core logic and edge cases; the search, filtering, scoring, validation, and pagination business rules will be covered primarily by the backend JUnit suite. Given the limited scope and time, a separate React component-testing setup is not an initial priority.
 
 This does not mean the frontend can go unverified. For each relevant milestone:
 
@@ -426,7 +426,7 @@ below unchanged — combining them changes delivery sequencing only, not scope.
 - Run the complete backend JUnit test suite.
 - Run the frontend production build and manually verify the end-to-end user flow; a dedicated frontend component-test suite is deferred in the initial scope.
 - Finalize the README, including setup commands, run commands, test commands, API example, scoring formula, and trade-offs.
-- Confirm a clean Git working tree and create the requested project ZIP when the recruiter specifies the submission process.
+- Confirm a clean Git working tree before considering the milestone complete.
 
 Suggested commits:
 
@@ -478,7 +478,7 @@ The following decisions are approved for the initial implementation:
 
 **Other agreed decisions:**
 
-- Use Vite rather than Webpack for the initial React + TypeScript setup because it meets the assessment's needs with less configuration. Webpack remains a valid alternative, but no current requirement justifies its additional setup.
+- Use Vite rather than Webpack for the initial React + TypeScript setup because it meets the project's needs with less configuration. Webpack remains a valid alternative, but no current requirement justifies its additional setup.
 - Defer a dedicated React component-testing framework in the initial scope. Prioritize the required backend JUnit tests, while still running frontend production builds and manually verifying UI/API integration and user flows. Reconsider component tests if later complexity or requirements justify them.
 - `targetBudget` is required for ranked searches, entered separately from the optional price filters under **Relevance preferences**, and used for ranking rather than as a hard price filter. It is a per-search preference, not an account-profile setting.
 - Relevance scoring uses 70% budget suitability and 30% listing recency, with the formula and edge-case behavior documented in Section 7.
