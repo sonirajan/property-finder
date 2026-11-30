@@ -41,37 +41,117 @@ Versions above are read directly from `backend/pom.xml`, `frontend/package.json`
 
 **Backend** (`backend/src/main/java/com/propertyfinder/backend/listing/`):
 
+```mermaid
+flowchart TD
+    Client(["HTTP client"])
+
+    Client -->|"GET /api/listings/search?..."| Controller["ListingController"]
+    Controller -->|builds| Criteria["ListingSearchCriteria"]
+    Controller -->|"searchPage(criteria, targetBudget, page, pageSize)"| Service["ListingService"]
+
+    Service -->|"findAll()"| Loader["ListingDataLoader"]
+    Loader -->|"reads once at startup"| Data[("listings.json")]
+    Loader -->|produces| Listing["Listing"]
+    Service -->|"getActiveListings → search → rank"| Listing
+
+    Service -->|"score(listing, targetBudget)"| Scorer["RelevanceScorer"]
+    Scorer -->|"LocalDate.now(clock)"| Clock[("Clock bean")]
+
+    Service -->|wraps each match| Ranked["RankedListing"]
+    Ranked -->|"@JsonUnwrapped"| Listing
+    Service -->|slices one page| Paged["PagedListingResponse"]
+    Paged -->|items| Ranked
+
+    Criteria -.->|"invalid filter"| Invalid["InvalidSearchParameterException"]
+    Service -.->|"targetBudget ≤ 0, page/pageSize < 1"| Invalid
+    Controller -.->|"non-numeric param"| Mismatch["MethodArgumentTypeMismatchException"]
+    Invalid -.->|caught by| Handler["ApiExceptionHandler"]
+    Mismatch -.->|caught by| Handler
+    Handler -->|"400"| ErrorBody["ApiError"]
+
+    Controller -->|"200"| Paged
+    Paged -.-> Client
+    ErrorBody -.-> Client
+```
+
+Solid arrows are normal calls or composition; dashed arrows are the validation-error path. Each
+class in the diagram:
+
 - **`ListingDataLoader`** — loads the supplied `listings.json` dataset from the classpath
   once, at application startup, and keeps it in memory. Fails startup clearly if the file
   is missing or malformed rather than silently starting with no data.
-- **`ListingSearchCriteria`** — an immutable record of the five optional eligibility
-  filters. Its compact constructor normalizes a blank or whitespace-only `city`/`keyword`
-  to "not supplied," no matter how the record is constructed.
+- **`ListingSearchCriteria`** — an immutable record of the five eligibility filters. Its
+  compact constructor normalizes a blank or whitespace-only `city`/`keyword` to "not
+  supplied," and rejects a negative price/bedroom value or `minPrice > maxPrice` by throwing
+  `InvalidSearchParameterException`.
 - **`ListingService`** — the one place the active-only eligibility rule lives
-  (`getActiveListings()`), built on by filtering (`search()`) and then by ranking
-  (`rank()`). Each layer composes the one below it: eligibility → filters → ranking.
+  (`getActiveListings()`), built on by filtering (`search()`), ranking (`rank()`), and
+  pagination (`searchPage()`). Each layer composes the one below it: eligibility → filters →
+  ranking → pagination.
 - **`RelevanceScorer`** — pure scoring math (budget fit + recency), with no knowledge of
   filtering, sorting, or HTTP. Takes an injected `Clock` so "today" is deterministic in tests.
 - **`RankedListing`** — pairs a `Listing` with its (nullable) relevance score. Flattens the
   listing's own fields into the top level of the JSON response and omits the score entirely
   when it wasn't computed, so a request without a budget gets byte-for-byte the same shape
   as a request with filters only.
+- **`PagedListingResponse`** — the outer envelope the endpoint returns: one page of
+  `RankedListing`s plus `page`, `pageSize`, `totalItems`, and `totalPages`.
 - **`ListingController`** — the single `GET /api/listings/search` endpoint. Binds query
   parameters, builds a `ListingSearchCriteria`, and delegates to `ListingService`. No
-  filtering or scoring logic lives here.
+  filtering, scoring, or validation logic lives here.
+- **`InvalidSearchParameterException`**, **`ApiError`**, **`ApiExceptionHandler`** — a
+  dedicated unchecked exception for a deliberate validation failure (as opposed to a
+  programming bug), the `{status, error, message}` body it's translated into, and the single,
+  narrowly-scoped `@RestControllerAdvice` that performs that translation for every request.
 
 **Frontend** (`frontend/src/`):
+
+```mermaid
+flowchart TD
+    Main["main.tsx"] -->|renders| App["App.tsx<br/>(URL is the source of truth)"]
+
+    App -->|"initialValues, onSubmit"| Form["SearchForm.tsx"]
+    Form -->|"onSubmit(criteria)"| App
+
+    App -->|"page, totalPages, onPageChange"| Pager["PaginationControls.tsx"]
+    Pager -->|"onPageChange(page)"| App
+
+    App <-->|"searchCriteriaFromParams / paramsFromSearchCriteria"| SC["searchCriteria.ts"]
+    App <-->|"paginationStateFromParams / applyPaginationParams"| PS["paginationState.ts"]
+
+    App -->|"pushState(locationSearch)"| Browser[("Browser URL / history")]
+    Browser -.->|"popstate"| App
+
+    App -->|"fetch('/api/listings/search?...')"| API[("Backend API")]
+    API -.->|"PagedListingResponse JSON"| App
+    App -.->|"typed as"| Types["types.ts<br/>(Listing, PagedListingResponse)"]
+
+    App -->|renders| Result["Loading / error / empty / results list<br/>+ relevance score per item"]
+```
+
+Solid arrows are props/calls; dashed arrows are events or async responses. Each piece in the
+diagram:
 
 - **`searchCriteria.ts`** — the `SearchCriteria` type and the pure helpers that convert
   between it and `URLSearchParams` in both directions, including a canonical form used to
   avoid duplicate browser-history entries for an equivalent search.
+- **`paginationState.ts`** — the `PaginationState` type (`page`, `pageSize`) and its matching
+  pure helpers. Default values are omitted from the URL, but a non-default `pageSize` restored
+  from a shared URL is preserved rather than silently dropped.
+- **`types.ts`** — the `Listing` and `PagedListingResponse` TypeScript shapes that mirror the
+  backend's JSON response.
 - **`SearchForm.tsx`** — the controlled search form: five eligibility-filter inputs plus a
-  visually separate "Relevance Preferences" section containing the Ideal Property Budget input.
-- **`App.tsx`** — treats the browser URL as the single source of truth for the applied
-  search. One `fetch` effect (with `AbortController` cancellation) is keyed on the current
-  URL query string; mounting, submitting the form, and browser Back/Forward all just update
-  that one piece of state. Renders the loading/error/empty/results states and each property
-  card, including its relevance score when one is present.
+  visually separate "Relevance Preferences" section containing the optional Ideal Property
+  Budget input.
+- **`PaginationControls.tsx`** — Previous/Next buttons and a "Page X of Y" indicator. Disables
+  Previous on page 1 and Next on the last page, and clamps a Previous click to the last valid
+  page rather than overshooting when the current page is already out of range (e.g. from a
+  stale shared URL).
+- **`App.tsx`** — treats the browser URL as the single source of truth for the applied search
+  and page. One `fetch` effect (with `AbortController` cancellation) is keyed on the current
+  URL query string; mounting, submitting the form, changing page, and browser Back/Forward all
+  just update that one piece of state. Renders the loading/error/empty/results states and each
+  property card, including its relevance score when one is present.
 
 The backend owns eligibility and ranking; the frontend owns presentation and URL state —
 neither re-implements the other's responsibility.
