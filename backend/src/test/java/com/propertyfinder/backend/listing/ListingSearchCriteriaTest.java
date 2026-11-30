@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ListingSearchCriteriaTest {
 
@@ -52,5 +53,45 @@ class ListingSearchCriteriaTest {
 
         assertThat(criteria.city()).isNull();
         assertThat(criteria.keyword()).isNull();
+    }
+
+    @Test
+    void rejectsANegativeMinPrice() {
+        assertThatThrownBy(() -> new ListingSearchCriteria(new BigDecimal("-1"), null, null, null, null))
+                .isInstanceOf(InvalidSearchParameterException.class)
+                .hasMessageContaining("minPrice");
+    }
+
+    @Test
+    void rejectsANegativeMaxPrice() {
+        assertThatThrownBy(() -> new ListingSearchCriteria(null, new BigDecimal("-1"), null, null, null))
+                .isInstanceOf(InvalidSearchParameterException.class)
+                .hasMessageContaining("maxPrice");
+    }
+
+    @Test
+    void rejectsMinPriceGreaterThanMaxPrice() {
+        assertThatThrownBy(() -> new ListingSearchCriteria(
+                new BigDecimal("600000"), new BigDecimal("400000"), null, null, null))
+                .isInstanceOf(InvalidSearchParameterException.class)
+                .hasMessageContaining("minPrice")
+                .hasMessageContaining("maxPrice");
+    }
+
+    @Test
+    void allowsMinPriceEqualToMaxPrice() {
+        BigDecimal same = new BigDecimal("500000");
+
+        ListingSearchCriteria criteria = new ListingSearchCriteria(same, same, null, null, null);
+
+        assertThat(criteria.minPrice()).isEqualTo(same);
+        assertThat(criteria.maxPrice()).isEqualTo(same);
+    }
+
+    @Test
+    void rejectsANegativeMinBedrooms() {
+        assertThatThrownBy(() -> new ListingSearchCriteria(null, null, -1, null, null))
+                .isInstanceOf(InvalidSearchParameterException.class)
+                .hasMessageContaining("minBedrooms");
     }
 }

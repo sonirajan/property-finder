@@ -127,7 +127,74 @@ class ListingControllerTest {
     @Test
     void malformedNumericParameterReturnsBadRequestNotAnEmptyResult() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("minPrice", "abc"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("minPrice must be a valid number"));
+    }
+
+    @Test
+    void nonNumericMaxPriceReturnsAFieldSpecificNumberMessage() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("maxPrice", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("maxPrice must be a valid number"));
+    }
+
+    @Test
+    void nonNumericMinBedroomsReturnsAFieldSpecificIntegerMessage() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("minBedrooms", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("minBedrooms must be a valid integer"));
+    }
+
+    @Test
+    void nonNumericPageSizeReturnsAFieldSpecificIntegerMessage() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("pageSize", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("pageSize must be a valid integer"));
+    }
+
+    @Test
+    void typeMismatchMessagesNeverLeakJavaTypeNamesOrRawExceptionText() throws Exception {
+        String body = mockMvc.perform(get("/api/listings/search").param("minPrice", "abc"))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("java.math.BigDecimal", "java.lang.String", "Failed to convert");
+    }
+
+    @Test
+    void negativeMinPriceReturnsBadRequestWithAClearMessage() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("minPrice", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("minPrice must not be negative"));
+    }
+
+    @Test
+    void negativeMaxPriceReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("maxPrice", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("maxPrice must not be negative"));
+    }
+
+    @Test
+    void minPriceGreaterThanMaxPriceReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("minPrice", "600000").param("maxPrice", "400000"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("minPrice must be less than or equal to maxPrice"));
+    }
+
+    @Test
+    void negativeMinBedroomsReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/listings/search").param("minBedrooms", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("minBedrooms must not be negative"));
     }
 
     @Test
@@ -208,19 +275,24 @@ class ListingControllerTest {
     @Test
     void zeroTargetBudgetReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("targetBudget", "0"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("targetBudget must be greater than zero"));
     }
 
     @Test
     void negativeTargetBudgetReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("targetBudget", "-1"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("targetBudget must be greater than zero"));
     }
 
     @Test
     void malformedTargetBudgetReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("targetBudget", "abc"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("targetBudget must be a valid number"));
     }
 
     // --- Milestone 4: pagination ---
@@ -258,31 +330,38 @@ class ListingControllerTest {
     @Test
     void zeroPageReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("page", "0"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("page and pageSize must be at least 1"));
     }
 
     @Test
     void negativePageReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("page", "-1"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("page and pageSize must be at least 1"));
     }
 
     @Test
     void zeroPageSizeReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("pageSize", "0"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("page and pageSize must be at least 1"));
     }
 
     @Test
     void negativePageSizeReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("pageSize", "-5"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("page and pageSize must be at least 1"));
     }
 
     @Test
     void nonNumericPageReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/listings/search").param("page", "abc"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("page must be a valid integer"));
     }
 
     @Test

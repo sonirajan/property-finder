@@ -220,7 +220,7 @@ class ListingServiceTest {
 
         assertThatThrownBy(() -> listingService.rank(
                 new ListingSearchCriteria(null, null, null, null, null), BigDecimal.ZERO))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidSearchParameterException.class);
     }
 
     @Test
@@ -229,7 +229,7 @@ class ListingServiceTest {
 
         assertThatThrownBy(() -> listingService.rank(
                 new ListingSearchCriteria(null, null, null, null, null), new BigDecimal("-1")))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidSearchParameterException.class);
     }
 
     @Test
@@ -426,9 +426,9 @@ class ListingServiceTest {
         ListingSearchCriteria criteria = new ListingSearchCriteria(null, null, null, null, null);
 
         assertThatThrownBy(() -> listingService.searchPage(criteria, null, 0, 5))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidSearchParameterException.class);
         assertThatThrownBy(() -> listingService.searchPage(criteria, null, -1, 5))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidSearchParameterException.class);
     }
 
     @Test
@@ -437,9 +437,9 @@ class ListingServiceTest {
         ListingSearchCriteria criteria = new ListingSearchCriteria(null, null, null, null, null);
 
         assertThatThrownBy(() -> listingService.searchPage(criteria, null, 1, 0))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidSearchParameterException.class);
         assertThatThrownBy(() -> listingService.searchPage(criteria, null, 1, -5))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidSearchParameterException.class);
     }
 
     @Test
