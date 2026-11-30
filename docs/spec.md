@@ -198,7 +198,7 @@ maxPrice
 minBedrooms
 city
 keyword
-targetBudget (required; positive number)
+targetBudget (optional; positive number when supplied; enables relevance ranking)
 page
 pageSize
 ```
@@ -282,7 +282,7 @@ The React UI should provide real inputs for the optional search filters:
 - City.
 - Description keyword.
 
-The UI must also provide a **separate, required target-budget input** under a clearly differentiated section such as **Relevance preferences**. Label it as the user's ideal property budget and explain that it affects ranking, not eligibility. Do not place it visually alongside min/max price as though it were another hard search filter. The user must enter a positive target budget before requesting ranked results. This is a per-search input; do not add account-profile or saved-search functionality.
+The UI must also provide a **separate, optional target-budget input** under a clearly differentiated section such as **Relevance preferences**. Label it as the user's ideal property budget and explain that it affects ranking, not eligibility. Do not place it visually alongside min/max price as though it were another hard search filter. The field may be left blank; doing so returns unranked results in the existing search order. Entering a positive target budget activates relevance ranking. This is a per-search input; do not add account-profile or saved-search functionality.
 
 It should also provide a search action and display ranked results for the current page. Each result must show, at minimum:
 
@@ -391,7 +391,7 @@ feat: add listing search filters
 - Implement the approved budget and recency scores and the combined relevance score exactly as documented in Section 7.
 - Implement deterministic tie-breaking.
 - Add scoring and ordering tests using a fixed `Clock`.
-- Add the required target-budget input in a separate **Relevance preferences** section and display relevance scores in the UI.
+- Add the optional target-budget input in a separate **Relevance preferences** section and display relevance scores in the UI.
 
 Suggested commit:
 

@@ -55,10 +55,10 @@ relevanceScore = 0.70 * budgetScore + 0.30 * recencyScore
 One-based `page` (default 1), `pageSize` > 0 (default 5). A valid page beyond the last page returns `200 OK` with empty `items` and correct `totalItems`/`totalPages` — this is not an error. Invalid `page`/`pageSize` (zero, negative, non-numeric) returns `400 Bad Request`. Submitting a new search from the UI always resets to page 1.
 
 ### API contract (docs/spec.md §8)
-`GET /api/listings/search` with query params `minPrice, maxPrice, minBedrooms, city, keyword, targetBudget (required), page, pageSize`. Success: `200` with `{ items[], page, pageSize, totalItems, totalPages }`. Validation failure: `400` with `{ status, error, message }` — never leak stack traces.
+`GET /api/listings/search` with query params `minPrice, maxPrice, minBedrooms, city, keyword, targetBudget (optional — enables ranking when supplied), page, pageSize`. Success: `200` with `{ items[], page, pageSize, totalItems, totalPages }`. Validation failure: `400` with `{ status, error, message }` — never leak stack traces.
 
 ### Frontend UX rules
-The required `targetBudget` input must live in a visually separate **Relevance preferences** section, never alongside the optional min/max price filters — it's framed as "ideal budget for ranking," not a hard limit. Must handle loading, no-results, and error states explicitly. Pagination controls disable Previous on page 1 and Next on the last page (or on no results).
+The optional `targetBudget` input must live in a visually separate **Relevance preferences** section, never alongside the optional min/max price filters — it's framed as "ideal budget for ranking," not a hard limit. Leaving it blank is a normal, supported search; entering it activates ranking. Must handle loading, no-results, and error states explicitly. Pagination controls disable Previous on page 1 and Next on the last page (or on no results).
 
 ## Testing strategy (docs/spec.md §11)
 

@@ -74,19 +74,18 @@ function SearchForm({ initialValues, onSubmit }: SearchFormProps) {
       <fieldset className="relevance-preferences">
         <legend>Relevance Preferences</legend>
         <label>
-          Ideal Property Budget
+          Ideal Property Budget (Optional)
           <input
             type="number"
             min="0.01"
             step="0.01"
-            required
             value={values.targetBudget}
             onChange={handleChange('targetBudget')}
           />
         </label>
         <p className="relevance-preferences-hint">
-          Used to rank results by how closely they match your ideal budget — it does not exclude
-          any listing.
+          Optional — used to rank results by how closely they match your ideal budget. It never
+          excludes a listing; leave it blank to see results in their normal order.
         </p>
       </fieldset>
 
