@@ -10,7 +10,9 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -18,6 +20,9 @@ class ListingServiceTest {
 
     @Mock
     private ListingDataLoader listingDataLoader;
+
+    @Mock
+    private RelevanceScorer relevanceScorer;
 
     @InjectMocks
     private ListingService listingService;
@@ -191,6 +196,140 @@ class ListingServiceTest {
                 "2026-01-01",
                 status,
                 description
+        );
+    }
+
+    @Test
+    void rankWithNullTargetBudgetPreservesSearchOrderAndReturnsNullScores() {
+        Listing first = rankableListing("A1", "MLS_A", "2026-01-01");
+        Listing second = rankableListing("A2", "MLS_A", "2026-02-01");
+        when(listingDataLoader.findAll()).thenReturn(List.of(first, second));
+
+        List<RankedListing> results = listingService.rank(
+                new ListingSearchCriteria(null, null, null, null, null), null);
+
+        assertThat(results)
+                .extracting(RankedListing::listing)
+                .containsExactly(first, second);
+        assertThat(results).extracting(RankedListing::relevanceScore).containsOnlyNulls();
+    }
+
+    @Test
+    void rankRejectsAZeroTargetBudget() {
+        when(listingDataLoader.findAll()).thenReturn(List.of(rankableListing("A1", "MLS_A", "2026-01-01")));
+
+        assertThatThrownBy(() -> listingService.rank(
+                new ListingSearchCriteria(null, null, null, null, null), BigDecimal.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rankRejectsANegativeTargetBudget() {
+        when(listingDataLoader.findAll()).thenReturn(List.of(rankableListing("A1", "MLS_A", "2026-01-01")));
+
+        assertThatThrownBy(() -> listingService.rank(
+                new ListingSearchCriteria(null, null, null, null, null), new BigDecimal("-1")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rankSortsByRelevanceScoreDescending() {
+        BigDecimal targetBudget = new BigDecimal("500000");
+        Listing low = rankableListing("A1", "MLS_A", "2026-01-01");
+        Listing high = rankableListing("A2", "MLS_A", "2026-01-01");
+        Listing mid = rankableListing("A3", "MLS_A", "2026-01-01");
+        when(listingDataLoader.findAll()).thenReturn(List.of(low, high, mid));
+        when(relevanceScorer.score(eq(low), eq(targetBudget))).thenReturn(10.0);
+        when(relevanceScorer.score(eq(high), eq(targetBudget))).thenReturn(90.0);
+        when(relevanceScorer.score(eq(mid), eq(targetBudget))).thenReturn(50.0);
+
+        List<RankedListing> results = listingService.rank(
+                new ListingSearchCriteria(null, null, null, null, null), targetBudget);
+
+        assertThat(results).extracting(ranked -> ranked.listing().id()).containsExactly("A2", "A3", "A1");
+    }
+
+    @Test
+    void rankBreaksTiedScoresByListedDateDescendingThenSourceAscendingThenIdAscending() {
+        BigDecimal targetBudget = new BigDecimal("500000");
+        // All four score identically; only the documented tie-breakers distinguish their order.
+        Listing olderDate = rankableListing("Z1", "MLS_Z", "2026-01-01");
+        Listing newerDate = rankableListing("Z1", "MLS_Z", "2026-02-01");
+        Listing sameDateSourceA = rankableListing("A2", "MLS_A", "2026-02-01");
+        Listing sameDateSourceB = rankableListing("A1", "MLS_A", "2026-02-01");
+        when(listingDataLoader.findAll())
+                .thenReturn(List.of(olderDate, newerDate, sameDateSourceA, sameDateSourceB));
+        when(relevanceScorer.score(org.mockito.ArgumentMatchers.any(), eq(targetBudget))).thenReturn(75.0);
+
+        List<RankedListing> results = listingService.rank(
+                new ListingSearchCriteria(null, null, null, null, null), targetBudget);
+
+        // newerDate ties with the two MLS_A listings on listedDate (both 2026-02-01); source MLS_A < MLS_Z,
+        // and within MLS_A, id "A1" < "A2". olderDate's earlier listedDate puts it last.
+        assertThat(results)
+                .extracting(ranked -> ranked.listing().source(), ranked -> ranked.listing().id())
+                .containsExactly(
+                        tuple("MLS_A", "A1"),
+                        tuple("MLS_A", "A2"),
+                        tuple("MLS_Z", "Z1"),
+                        tuple("MLS_Z", "Z1"));
+    }
+
+    @Test
+    void rankRoundsScoresToTwoDecimalPlacesWithoutAffectingSortOrder() {
+        BigDecimal targetBudget = new BigDecimal("500000");
+        Listing listing = rankableListing("A1", "MLS_A", "2026-01-01");
+        when(listingDataLoader.findAll()).thenReturn(List.of(listing));
+        when(relevanceScorer.score(eq(listing), eq(targetBudget))).thenReturn(71.0041234);
+
+        List<RankedListing> results = listingService.rank(
+                new ListingSearchCriteria(null, null, null, null, null), targetBudget);
+
+        assertThat(results).singleElement().extracting(RankedListing::relevanceScore).isEqualTo(71.0);
+    }
+
+    @Test
+    void rankStillExcludesPendingListingsEvenWhenScoredHighest() {
+        BigDecimal targetBudget = new BigDecimal("500000");
+        Listing pending = new Listing("A7", "MLS_A", "123 Test St", "Springfield", "VA", "00000",
+                targetBudget, 3, 2.0, 1500, 38.0, -77.0, "2026-01-01", "pending", "desc");
+        Listing active = rankableListing("A1", "MLS_A", "2026-01-01");
+        when(listingDataLoader.findAll()).thenReturn(List.of(pending, active));
+        when(relevanceScorer.score(eq(active), eq(targetBudget))).thenReturn(50.0);
+
+        List<RankedListing> results = listingService.rank(
+                new ListingSearchCriteria(null, null, null, null, null), targetBudget);
+
+        assertThat(results).extracting(ranked -> ranked.listing().id()).containsExactly("A1");
+    }
+
+    @Test
+    void rankOfNoMatchingListingsReturnsAnEmptyList() {
+        when(listingDataLoader.findAll()).thenReturn(List.of(rankableListing("A1", "MLS_A", "2026-01-01")));
+
+        List<RankedListing> results = listingService.rank(
+                new ListingSearchCriteria(null, null, null, "Nowhere", null), new BigDecimal("500000"));
+
+        assertThat(results).isEmpty();
+    }
+
+    private static Listing rankableListing(String id, String source, String listedDate) {
+        return new Listing(
+                id,
+                source,
+                "123 Test St",
+                "Springfield",
+                "VA",
+                "00000",
+                new BigDecimal("500000"),
+                3,
+                2.0,
+                1500,
+                38.0,
+                -77.0,
+                listedDate,
+                "active",
+                "Test description"
         );
     }
 }
