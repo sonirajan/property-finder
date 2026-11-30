@@ -16,3 +16,11 @@ export interface Listing {
   description: string
   relevanceScore?: number
 }
+
+export interface PagedListingResponse {
+  items: Listing[]
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
+}
