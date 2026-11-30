@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This repository is a take-home full-stack assessment. **Milestones 0–3 are implemented, tested, and committed**: scaffolding, the unfiltered listing endpoint, the five search filters with shareable URL state, and budget/recency relevance ranking (backend `/api/listings/search` plus the corresponding React search form and property cards). **Milestone 4 (pagination) has not been started.** Milestones 5 and 6 (validation/error handling and final delivery) have been combined into one remaining final milestone — see `docs/spec.md` §12. The full specification lives in `docs/spec.md` — read it before doing any work here; it is the source of truth and takes precedence over any summary below.
+This repository is a take-home full-stack assessment. **All milestones (0 through the combined final Milestone 5) are implemented and tested**: scaffolding, the unfiltered listing endpoint, the five search filters with shareable URL state, budget/recency relevance ranking, pagination, and consistent semantic validation with structured `{status, error, message}` error responses. The full specification lives in `docs/spec.md` — read it before doing any work here; it is the source of truth and takes precedence over any summary below.
 
 ## Working agreement (from docs/spec.md §13)
 
@@ -74,7 +74,7 @@ Implement and commit one at a time, in order; each is a separate, reviewable, te
 1. ✅ Load `listings.json`; unranked, unfiltered listing endpoint + basic UI list.
 2. ✅ Search filters (backend + UI), shareable/canonical search URL state.
 3. ✅ Relevance ranking (budget + recency, tie-breaking, fixed-`Clock` tests, Relevance preferences UI section, full-precision scoring).
-4. Pagination (backend metadata + tests, frontend Previous/Next controls) — one end-to-end increment covering both backend and frontend. **Not started.**
-5. Validation, consistent error responses, loading/no-results/error UI states, final JUnit suite run, frontend production build + manual end-to-end verification, and README finalization — Milestones 5 and 6 combined into one final delivery milestone (see `docs/spec.md` §12). **Not started.**
+4. ✅ Pagination (backend metadata + tests, frontend Previous/Next controls) — one end-to-end increment covering both backend and frontend.
+5. ✅ Validation, consistent `{status, error, message}` error responses (via a narrowly-scoped `@RestControllerAdvice`), loading/no-results/error UI states, final JUnit suite run, frontend production build + manual end-to-end verification, and README finalization — Milestones 5 and 6 combined into one final delivery milestone (see `docs/spec.md` §12).
 
 Definition of done per milestone: scope matches only that milestone, tests added/passing, app still runs, no unrelated changes slipped in, and the engineer can explain the diff and its trade-offs.

@@ -265,7 +265,7 @@ At minimum, validate the following deliberately:
 - `minPrice` and `maxPrice`, when supplied, cannot be negative.
 - `minPrice` cannot be greater than `maxPrice`.
 - `minBedrooms`, when supplied, cannot be negative.
-- `targetBudget` is required for every ranked search and must be greater than zero.
+- A positive `targetBudget` is required for relevance-ranked searches. Omitting `targetBudget` is supported for backward-compatible unranked searches; in that case, results retain the existing search order and omit `relevanceScore`.
 - `page` must be at least `1`.
 - `pageSize` must be greater than zero.
 - Invalid numeric values must produce a clear client error, not an application crash.

@@ -19,9 +19,13 @@ results by how closely each one fits an ideal budget and how recently it was lis
   Forward buttons, restore the corresponding search inputs and results.
 - **Ranked property results:** when a budget is supplied, each result card shows its
   numeric relevance score alongside its address, price, and other details.
+- **Pagination:** results are split into pages (default page size 5); Previous/Next
+  navigation, the current page, and the applied page size are all reflected in the URL.
+- **Consistent input validation:** invalid search parameters (negative prices, `minPrice`
+  greater than `maxPrice`, a non-positive `targetBudget`, an invalid `page`/`pageSize`, or a
+  non-numeric value for any of these) return a clear `400` response identifying what was wrong.
 
-Not yet implemented: pagination, a status filter, and the full input-validation/error-response
-framework (planned for a later milestone).
+Not yet implemented: a status filter (deliberately out of scope — see `docs/spec.md` §6).
 
 ## Technology Stack
 
@@ -115,79 +119,105 @@ this is also exactly what you get on the initial page load, before any budget is
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
-| `minPrice` | number | No | Inclusive lower price bound (eligibility) |
-| `maxPrice` | number | No | Inclusive upper price bound (eligibility) |
-| `minBedrooms` | integer | No | Inclusive minimum bedroom count (eligibility) |
+| `minPrice` | number | No | Inclusive lower price bound (eligibility); must not be negative |
+| `maxPrice` | number | No | Inclusive upper price bound (eligibility); must not be negative or less than `minPrice` |
+| `minBedrooms` | integer | No | Inclusive minimum bedroom count (eligibility); must not be negative |
 | `city` | string | No | Exact, case-insensitive city match (eligibility) |
 | `keyword` | string | No | Case-insensitive substring match against `description` (eligibility) |
-| `targetBudget` | number | No | Ideal budget used for **ranking only** — never an eligibility filter |
+| `targetBudget` | number | No | Ideal budget used for **ranking only** — never an eligibility filter; must be greater than zero when supplied |
+| `page` | integer | No | One-based page number; default `1`; must be at least `1` |
+| `pageSize` | integer | No | Results per page; default `5`; must be at least `1` |
 
-**Without `targetBudget`** — plain filtered results, original order, no score:
+**Without `targetBudget`** — plain filtered results in a paginated envelope, original order, no score:
 ```bash
 curl "http://localhost:8080/api/listings/search?city=Springfield"
 ```
 ```json
-[
-  {
-    "id": "A1",
-    "source": "MLS_A",
-    "address": "123 Main St, Apt 4B",
-    "city": "Springfield",
-    "state": "VA",
-    "zip": "22150",
-    "price": 450000,
-    "bedrooms": 2,
-    "bathrooms": 1.5,
-    "sqft": 980,
-    "latitude": 38.7893,
-    "longitude": -77.1873,
-    "listedDate": "2026-08-29",
-    "status": "active",
-    "description": "Bright top-floor condo near shops and transit. Pet friendly."
-  }
-]
+{
+  "items": [
+    {
+      "id": "A1",
+      "source": "MLS_A",
+      "address": "123 Main St, Apt 4B",
+      "city": "Springfield",
+      "state": "VA",
+      "zip": "22150",
+      "price": 450000,
+      "bedrooms": 2,
+      "bathrooms": 1.5,
+      "sqft": 980,
+      "latitude": 38.7893,
+      "longitude": -77.1873,
+      "listedDate": "2026-08-29",
+      "status": "active",
+      "description": "Bright top-floor condo near shops and transit. Pet friendly."
+    }
+  ],
+  "page": 1,
+  "pageSize": 5,
+  "totalItems": 4,
+  "totalPages": 1
+}
 ```
+(Three more Springfield listings omitted above for brevity — captured from a real locally
+running instance; `totalItems`/`totalPages` reflect the full matching set.)
 
-**With `targetBudget` and other filters combined** — ranked results, top-level score:
+**With `targetBudget` and other filters combined** — ranked results, top-level score per item:
 ```bash
 curl "http://localhost:8080/api/listings/search?minPrice=400000&maxPrice=700000&minBedrooms=3&city=Springfield&targetBudget=500000"
 ```
 ```json
-[
-  {
-    "id": "A2",
-    "source": "MLS_A",
-    "address": "456 Oak Ave",
-    "city": "Springfield",
-    "state": "VA",
-    "zip": "22150",
-    "price": 525000,
-    "bedrooms": 3,
-    "bathrooms": 2.0,
-    "sqft": 1450,
-    "latitude": 38.7791,
-    "longitude": -77.1901,
-    "listedDate": "2026-09-02",
-    "status": "active",
-    "description": "Updated kitchen, fenced yard, close to schools.",
-    "relevanceScore": 74.06302521008404
-  }
-]
+{
+  "items": [
+    {
+      "id": "A2",
+      "source": "MLS_A",
+      "address": "456 Oak Ave",
+      "city": "Springfield",
+      "state": "VA",
+      "zip": "22150",
+      "price": 525000,
+      "bedrooms": 3,
+      "bathrooms": 2.0,
+      "sqft": 1450,
+      "latitude": 38.7791,
+      "longitude": -77.1901,
+      "listedDate": "2026-09-02",
+      "status": "active",
+      "description": "Updated kitchen, fenced yard, close to schools.",
+      "relevanceScore": 74.06302521008404
+    }
+  ],
+  "page": 1,
+  "pageSize": 5,
+  "totalItems": 2,
+  "totalPages": 1
+}
 ```
-(Captured from a real locally running instance; the exact score depends on the current
-date, since recency is part of the formula. Note the full, unrounded precision — the
-frontend is responsible for rounding this for display, not the API.)
+(One more matching listing omitted above for brevity. Captured from a real locally running
+instance; the exact score depends on the current date, since recency is part of the
+formula. Note the full, unrounded precision — the frontend rounds this for display, the API
+never does.)
 
-**Validation (current scope):**
-- No `targetBudget` does **not** imply a default value — ranking is simply not applied.
-- `targetBudget=0` or a negative value → `400 Bad Request`.
-- A non-numeric value for any parameter (e.g. `minPrice=abc`) → `400 Bad Request`, via
-  Spring's standard request-parameter type conversion.
-- A valid search that matches nothing still returns `200 OK` with an empty array — this is
-  not an error.
-
-Comprehensive, structured validation and error responses are planned for a later milestone;
-today's `400` responses use Spring's own default error body, not a custom one.
+**Validation and error responses:**
+- No `targetBudget` does **not** imply a default value — ranking is simply not applied; this
+  is also exactly what the initial page load (no parameters at all) returns.
+- Every invalid request — a negative `minPrice`/`maxPrice`/`minBedrooms`, `minPrice` greater
+  than `maxPrice`, a non-positive `targetBudget`, an invalid `page`/`pageSize`, or a
+  non-numeric value for any of these — returns `400 Bad Request` with the same structured body:
+  ```bash
+  curl -i "http://localhost:8080/api/listings/search?minPrice=600000&maxPrice=400000"
+  ```
+  ```json
+  {"status":400,"error":"Bad Request","message":"minPrice must be less than or equal to maxPrice"}
+  ```
+  Messages are field-specific and never expose a Java type name or raw exception text — for
+  example, `minBedrooms=abc` returns `"minBedrooms must be a valid integer"`, not Spring's
+  own internal conversion-failure message.
+- A valid search that matches nothing still returns `200 OK` with an empty `items` array and
+  `totalItems: 0`, `totalPages: 0` — this is not an error.
+- A valid, positive `page` beyond the last available page also returns `200 OK` with an empty
+  `items` array and accurate pagination metadata — also not an error.
 
 ## Setup and Running Locally
 
@@ -253,7 +283,8 @@ cd backend
 Covers active-listing eligibility, each search filter independently and in combination,
 budget and recency scoring (with a fixed `Clock` for deterministic dates), deterministic
 tie-breaking, full-precision score preservation, backward-compatible response shape when
-`targetBudget` is absent, and request-parameter validation.
+`targetBudget` is absent, pagination (including ranking-before-pagination and exact-page-boundary
+cases), and every semantic validation rule with its exact `{status, error, message}` response.
 
 **Frontend** (production build — no automated test runner):
 ```bash
