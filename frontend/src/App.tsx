@@ -122,6 +122,9 @@ function App() {
               {currencyFormatter.format(listing.price)} · {listing.bedrooms} bd ·{' '}
               {listing.bathrooms} ba · {listing.sqft} sqft
             </p>
+            {typeof listing.relevanceScore === 'number' && (
+              <p className="listing-relevance">Relevance: {listing.relevanceScore.toFixed(2)} / 100</p>
+            )}
           </li>
         ))}
       </ul>

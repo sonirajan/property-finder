@@ -17,6 +17,7 @@ function SearchForm({ initialValues, onSubmit }: SearchFormProps) {
     initialValues.minBedrooms,
     initialValues.city,
     initialValues.keyword,
+    initialValues.targetBudget,
   ])
 
   function handleChange(field: keyof SearchCriteria) {
@@ -69,6 +70,26 @@ function SearchForm({ initialValues, onSubmit }: SearchFormProps) {
           <input type="text" value={values.keyword} onChange={handleChange('keyword')} />
         </label>
       </div>
+
+      <fieldset className="relevance-preferences">
+        <legend>Relevance Preferences</legend>
+        <label>
+          Ideal Property Budget
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            required
+            value={values.targetBudget}
+            onChange={handleChange('targetBudget')}
+          />
+        </label>
+        <p className="relevance-preferences-hint">
+          Used to rank results by how closely they match your ideal budget — it does not exclude
+          any listing.
+        </p>
+      </fieldset>
+
       <button type="submit">Search</button>
     </form>
   )

@@ -4,6 +4,7 @@ export interface SearchCriteria {
   minBedrooms: string
   city: string
   keyword: string
+  targetBudget: string
 }
 
 export const emptySearchCriteria: SearchCriteria = {
@@ -12,6 +13,7 @@ export const emptySearchCriteria: SearchCriteria = {
   minBedrooms: '',
   city: '',
   keyword: '',
+  targetBudget: '',
 }
 
 export function searchCriteriaFromParams(params: URLSearchParams): SearchCriteria {
@@ -21,6 +23,7 @@ export function searchCriteriaFromParams(params: URLSearchParams): SearchCriteri
     minBedrooms: params.get('minBedrooms') ?? '',
     city: params.get('city') ?? '',
     keyword: params.get('keyword') ?? '',
+    targetBudget: params.get('targetBudget') ?? '',
   }
 }
 

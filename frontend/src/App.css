@@ -54,6 +54,41 @@ main {
   border-color: var(--accent);
 }
 
+.relevance-preferences {
+  border: 1px dashed var(--accent-border);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 0 0 16px;
+}
+
+.relevance-preferences legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 0 4px;
+}
+
+.relevance-preferences label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--text);
+  max-width: 220px;
+}
+
+.relevance-preferences-hint {
+  font-size: 12px;
+  color: var(--text);
+  margin-top: 6px;
+}
+
+.listing-relevance {
+  color: var(--accent);
+  font-size: 13px;
+  margin-top: 6px;
+}
+
 .listing-list {
   list-style: none;
   padding: 0;

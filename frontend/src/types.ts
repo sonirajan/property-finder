@@ -14,4 +14,5 @@ export interface Listing {
   listedDate: string
   status: string
   description: string
+  relevanceScore?: number
 }
