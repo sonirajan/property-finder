@@ -1,12 +1,197 @@
 # Property Finder
 
-Full-stack property search assessment.
+A full-stack property search application. A user searches a collection of property
+listings by price, bedrooms, city and keyword, and optionally ranks the matching
+results by how closely each one fits an ideal budget and how recently it was listed.
 
-- **Backend:** Java 21, Spring Boot 4.2.0, Maven (via Maven Wrapper)
-- **Frontend:** React, TypeScript, Vite
-- **Node.js:** 26 LTS
+## Features
 
-## Prerequisites
+- **Search filters:** minimum price, maximum price, minimum bedrooms, city (exact,
+  case-insensitive), and a free-text keyword matched against each listing's description.
+- **Active-only results:** pending and sold listings are never returned, regardless of
+  which filters are supplied.
+- **Relevance ranking:** an optional **Ideal Property Budget** ranks matching listings
+  by budget fit and recency — it never excludes a listing, it only reorders results.
+- **Shareable search URLs:** every applied search (filters and/or budget) is reflected
+  in the browser's address bar, so a search can be bookmarked, copied, or shared, and
+  reopening that URL reproduces the same results.
+- **Browser navigation support:** refreshing the page, and using the browser's Back and
+  Forward buttons, restore the corresponding search inputs and results.
+- **Ranked property results:** when a budget is supplied, each result card shows its
+  numeric relevance score alongside its address, price, and other details.
+
+Not yet implemented: pagination, a status filter, and the full input-validation/error-response
+framework (planned for a later milestone).
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Backend | Java 21, Spring Boot 4.2.0, Maven (via the bundled Maven Wrapper) |
+| Frontend | React 19, TypeScript, Vite |
+| Node.js | 26 LTS |
+
+Versions above are read directly from `backend/pom.xml`, `frontend/package.json`, and `.nvmrc`.
+
+## Architecture
+
+**Backend** (`backend/src/main/java/com/propertyfinder/backend/listing/`):
+
+- **`ListingDataLoader`** — loads the supplied `listings.json` dataset from the classpath
+  once, at application startup, and keeps it in memory. Fails startup clearly if the file
+  is missing or malformed rather than silently starting with no data.
+- **`ListingSearchCriteria`** — an immutable record of the five optional eligibility
+  filters. Its compact constructor normalizes a blank or whitespace-only `city`/`keyword`
+  to "not supplied," no matter how the record is constructed.
+- **`ListingService`** — the one place the active-only eligibility rule lives
+  (`getActiveListings()`), built on by filtering (`search()`) and then by ranking
+  (`rank()`). Each layer composes the one below it: eligibility → filters → ranking.
+- **`RelevanceScorer`** — pure scoring math (budget fit + recency), with no knowledge of
+  filtering, sorting, or HTTP. Takes an injected `Clock` so "today" is deterministic in tests.
+- **`RankedListing`** — pairs a `Listing` with its (nullable) relevance score. Flattens the
+  listing's own fields into the top level of the JSON response and omits the score entirely
+  when it wasn't computed, so a request without a budget gets byte-for-byte the same shape
+  as a request with filters only.
+- **`ListingController`** — the single `GET /api/listings/search` endpoint. Binds query
+  parameters, builds a `ListingSearchCriteria`, and delegates to `ListingService`. No
+  filtering or scoring logic lives here.
+
+**Frontend** (`frontend/src/`):
+
+- **`searchCriteria.ts`** — the `SearchCriteria` type and the pure helpers that convert
+  between it and `URLSearchParams` in both directions, including a canonical form used to
+  avoid duplicate browser-history entries for an equivalent search.
+- **`SearchForm.tsx`** — the controlled search form: five eligibility-filter inputs plus a
+  visually separate "Relevance Preferences" section containing the Ideal Property Budget input.
+- **`App.tsx`** — treats the browser URL as the single source of truth for the applied
+  search. One `fetch` effect (with `AbortController` cancellation) is keyed on the current
+  URL query string; mounting, submitting the form, and browser Back/Forward all just update
+  that one piece of state. Renders the loading/error/empty/results states and each property
+  card, including its relevance score when one is present.
+
+The backend owns eligibility and ranking; the frontend owns presentation and URL state —
+neither re-implements the other's responsibility.
+
+## Relevance Ranking
+
+Ranking is **not** an eligibility filter — `minPrice`/`maxPrice` decide whether a listing
+qualifies; the Ideal Property Budget only decides how matching listings are ordered. A
+listing is never excluded for being far from the ideal budget.
+
+**Budget suitability (0–100):**
+```
+budgetScore = 100 * max(0, 1 - abs(listingPrice - targetBudget) / targetBudget)
+```
+
+**Recency (0–100):**
+```
+recencyScore = 100 / (1 + daysOld / 30)
+```
+`daysOld` is clamped to zero for a future `listedDate`, so a future-dated listing scores
+the maximum recency rather than a negative age.
+
+**Combined score:**
+```
+finalScore = 0.70 * budgetScore + 0.30 * recencyScore
+```
+
+**Deterministic ordering**, applied to the full matching, active-only result set:
+1. `finalScore` descending
+2. `listedDate` descending
+3. `source` ascending
+4. `id` ascending
+
+The backend computes and sorts on the **full-precision** score; it is never rounded before
+being returned. The frontend rounds to two decimal places only when displaying it
+(e.g. `Relevance: 74.06 / 100`) — rounding is a presentation concern, not a ranking one.
+
+**Without `targetBudget`:** no ranking or date-sorting is applied. The original filtered
+result order is preserved exactly, and `relevanceScore` is omitted from the response —
+this is also exactly what you get on the initial page load, before any budget is entered.
+
+## API Documentation
+
+### `GET /api/listings/search`
+
+| Parameter | Type | Required | Meaning |
+|---|---|---|---|
+| `minPrice` | number | No | Inclusive lower price bound (eligibility) |
+| `maxPrice` | number | No | Inclusive upper price bound (eligibility) |
+| `minBedrooms` | integer | No | Inclusive minimum bedroom count (eligibility) |
+| `city` | string | No | Exact, case-insensitive city match (eligibility) |
+| `keyword` | string | No | Case-insensitive substring match against `description` (eligibility) |
+| `targetBudget` | number | No | Ideal budget used for **ranking only** — never an eligibility filter |
+
+**Without `targetBudget`** — plain filtered results, original order, no score:
+```bash
+curl "http://localhost:8080/api/listings/search?city=Springfield"
+```
+```json
+[
+  {
+    "id": "A1",
+    "source": "MLS_A",
+    "address": "123 Main St, Apt 4B",
+    "city": "Springfield",
+    "state": "VA",
+    "zip": "22150",
+    "price": 450000,
+    "bedrooms": 2,
+    "bathrooms": 1.5,
+    "sqft": 980,
+    "latitude": 38.7893,
+    "longitude": -77.1873,
+    "listedDate": "2026-08-29",
+    "status": "active",
+    "description": "Bright top-floor condo near shops and transit. Pet friendly."
+  }
+]
+```
+
+**With `targetBudget` and other filters combined** — ranked results, top-level score:
+```bash
+curl "http://localhost:8080/api/listings/search?minPrice=400000&maxPrice=700000&minBedrooms=3&city=Springfield&targetBudget=500000"
+```
+```json
+[
+  {
+    "id": "A2",
+    "source": "MLS_A",
+    "address": "456 Oak Ave",
+    "city": "Springfield",
+    "state": "VA",
+    "zip": "22150",
+    "price": 525000,
+    "bedrooms": 3,
+    "bathrooms": 2.0,
+    "sqft": 1450,
+    "latitude": 38.7791,
+    "longitude": -77.1901,
+    "listedDate": "2026-09-02",
+    "status": "active",
+    "description": "Updated kitchen, fenced yard, close to schools.",
+    "relevanceScore": 74.06302521008404
+  }
+]
+```
+(Captured from a real locally running instance; the exact score depends on the current
+date, since recency is part of the formula. Note the full, unrounded precision — the
+frontend is responsible for rounding this for display, not the API.)
+
+**Validation (current scope):**
+- No `targetBudget` does **not** imply a default value — ranking is simply not applied.
+- `targetBudget=0` or a negative value → `400 Bad Request`.
+- A non-numeric value for any parameter (e.g. `minPrice=abc`) → `400 Bad Request`, via
+  Spring's standard request-parameter type conversion.
+- A valid search that matches nothing still returns `200 OK` with an empty array — this is
+  not an error.
+
+Comprehensive, structured validation and error responses are planned for a later milestone;
+today's `400` responses use Spring's own default error body, not a custom one.
+
+## Setup and Running Locally
+
+### Prerequisites
 
 - **Java 21**, installed and available on `PATH`, with `JAVA_HOME` pointing at a JDK 21 install.
   Verify with:
@@ -18,103 +203,66 @@ Full-stack property search assessment.
   nvm use
   ```
   This reads the pinned version from `.nvmrc`. If Node 26 isn't installed yet, run `nvm install` first.
-- Maven is **not** required globally — the backend ships with the Maven Wrapper (`./mvnw`), which downloads and uses the correct Maven version automatically.
+- Maven is **not** required globally — the backend ships with the Maven Wrapper (`./mvnw`), which
+  downloads and uses the correct Maven version automatically.
 
-## Initial setup
+### Initial setup
 
 Install frontend dependencies once:
-
 ```bash
 cd frontend
 npm install
 ```
-
 The backend has no separate install step — `./mvnw` resolves its own dependencies on first run.
 
-## Running the backend
+### Running the backend
 
 In its own terminal, from the project root:
-
 ```bash
 cd backend
 ./mvnw spring-boot:run
 ```
+Starts the Spring Boot application on **http://localhost:8080**.
 
-This starts the Spring Boot application on **http://localhost:8080**. Leave this terminal running while you work.
-
-## Running the frontend
+### Running the frontend
 
 In a **second** terminal, from the project root:
-
 ```bash
 cd frontend
 npm run dev
 ```
+Starts the Vite dev server on **http://localhost:5173** — open this URL in a browser.
 
-This starts the Vite dev server on **http://localhost:5173**. Leave this terminal running alongside the backend.
+### The `/api` dev proxy
 
-## The `/api` dev proxy
+`frontend/vite.config.ts` proxies any request to `/api` through to `http://localhost:8080`,
+so the frontend can call the backend with relative paths (e.g. `/api/listings/search`)
+without any CORS configuration.
 
-`frontend/vite.config.ts` configures Vite to proxy any request to `/api` through to `http://localhost:8080`:
+### Stopping the applications
 
-```ts
-server: {
-  proxy: {
-    '/api': 'http://localhost:8080',
-  },
-},
-```
+Press `Ctrl+C` in each terminal.
 
-This lets the frontend call the backend using relative paths (e.g. `/api/listings/search`) without the backend needing CORS configuration, since from the browser's perspective every request still goes to `localhost:5173`.
+## Testing
 
-## Verification
-
-With both servers running:
-
-- **Frontend:** open http://localhost:5173 in a browser — you should see the default Vite + React starter page.
-- **Backend:** confirm it's listening with:
-  ```bash
-  curl -i http://localhost:8080/api/
-  ```
-- **Proxy:** confirm the frontend forwards to the backend by hitting the same path through both ports and comparing the responses:
-  ```bash
-  curl -i http://localhost:8080/api/    # direct to Spring Boot
-  curl -i http://localhost:5173/api/    # through the Vite dev-server proxy
-  ```
-
-Both commands currently return an identical **HTTP 404**. This is expected at this stage: no `/api/...` endpoint has been implemented yet (that arrives in a later milestone). The point of this check isn't the 404 itself — it's that both responses match, which proves Vite is forwarding the request to the backend rather than answering it itself or failing to connect.
-
-## Testing and build
-
-**Backend tests** (JUnit):
-
+**Backend** (JUnit 5, via Maven Wrapper):
 ```bash
 cd backend
 ./mvnw test
 ```
+Covers active-listing eligibility, each search filter independently and in combination,
+budget and recency scoring (with a fixed `Clock` for deterministic dates), deterministic
+tie-breaking, full-precision score preservation, backward-compatible response shape when
+`targetBudget` is absent, and request-parameter validation.
 
-**Frontend production build** (type-checks and bundles; no dedicated frontend test runner is used):
-
+**Frontend** (production build — no automated test runner):
 ```bash
 cd frontend
 npm run build
 ```
-
-## Stopping the applications
-
-Press `Ctrl+C` in each terminal to stop the backend and frontend dev servers.
-
-## Current implementation status
-
-**Milestone 0 (scaffolding) is complete:**
-
-- Backend and frontend projects are scaffolded and run independently.
-- The Vite `/api` dev proxy is wired up and verified against the backend.
-
-**Not yet implemented:**
-
-- No listing search API endpoint.
-- No listing data loading.
-- No listing UI (the frontend still shows the default Vite + React starter page).
-
-These arrive in subsequent milestones.
+The frontend is deliberately verified through its production build plus manual browser
+checks rather than an automated component-test suite (e.g. Vitest/React Testing Library) —
+the search, filtering, scoring, and ordering logic those tests would exercise are already
+covered by the backend JUnit suite, and the frontend's remaining responsibility is thin
+presentation and URL-state wiring. This may be reconsidered if frontend-only business logic
+grows significantly in a later milestone.

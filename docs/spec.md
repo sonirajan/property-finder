@@ -412,28 +412,27 @@ Suggested commit:
 feat: paginate ranked listing results
 ```
 
-### Milestone 5 - Validation and UI states
+### Milestone 5 - Validation, final verification, and delivery
+
+Combines what were originally two separate milestones (validation/UI states, and final
+verification/delivery) into one final delivery milestone, to reduce implementation overhead
+given the project's time constraint. Every requirement originally assigned to either is kept
+below unchanged — combining them changes delivery sequencing only, not scope.
 
 - Complete deliberate backend validation and consistent error responses.
 - Add tests for invalid filters and pagination inputs.
 - Implement loading, no-results, and error UI states.
 - Verify that failed requests do not leave the UI in a misleading state.
-
-Suggested commit:
-
-```text
-feat: handle invalid searches and UI request states
-```
-
-### Milestone 6 - Final verification and delivery
-
 - Run the complete backend JUnit test suite.
 - Run the frontend production build and manually verify the end-to-end user flow; a dedicated frontend component-test suite is deferred in the initial scope.
 - Finalize the README, including setup commands, run commands, test commands, API example, scoring formula, and trade-offs.
 - Confirm a clean Git working tree and create the requested project ZIP when the recruiter specifies the submission process.
 
-Suggested commit:
+Suggested commits:
 
+```text
+feat: handle invalid searches and UI request states
+```
 ```text
 docs: document setup, API, and ranking approach
 ```

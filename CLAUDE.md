@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-This repository is a take-home full-stack assessment and is currently **pre-scaffold**: `backend/` and `frontend/` exist but are empty. There is no `pom.xml`, no `package.json`, and no source code yet. The full specification lives in `docs/spec.md` — read it before doing any work here; it is the source of truth and takes precedence over any summary below.
+This repository is a take-home full-stack assessment. **Milestones 0–3 are implemented, tested, and committed**: scaffolding, the unfiltered listing endpoint, the five search filters with shareable URL state, and budget/recency relevance ranking (backend `/api/listings/search` plus the corresponding React search form and property cards). **Milestone 4 (pagination) has not been started.** Milestones 5 and 6 (validation/error handling and final delivery) have been combined into one remaining final milestone — see `docs/spec.md` §12. The full specification lives in `docs/spec.md` — read it before doing any work here; it is the source of truth and takes precedence over any summary below.
 
 ## Working agreement (from docs/spec.md §13)
 
@@ -19,11 +19,11 @@ This repository is a take-home full-stack assessment and is currently **pre-scaf
 
 ## Technology and layout
 
-- **Backend:** Java 21, Spring Boot, Maven, JUnit 5, under `backend/` (`pom.xml`, `src/main/java`, `src/main/resources/listings.json`, `src/test/java`).
-- **Frontend:** React, TypeScript, Vite, under `frontend/` (`package.json`, `src/`). Use a Vite dev proxy for `/api` so the frontend can call the backend locally without CORS configuration.
+- **Backend:** Java 21, Spring Boot 4.2.0, Maven Wrapper, JUnit 5, under `backend/` (`pom.xml`, `src/main/java`, `src/main/resources/listings.json`, `src/test/java`).
+- **Frontend:** React 19, TypeScript, Vite, under `frontend/` (`package.json`, `src/`). A Vite dev proxy forwards `/api` to the backend so the frontend can call it locally without CORS configuration.
 - Avoid adding dependencies or architectural layers beyond what's needed for this assessment.
 
-Once each app is scaffolded, expect standard tooling: `mvn test` / `mvn spring-boot:run` for the backend, `npm install` / `npm run dev` / `npm run build` for the frontend. Verify the actual scripts in `pom.xml`/`package.json` once they exist rather than assuming these. Do not add a frontend test runner (`npm test`, Vitest, etc.) — see Testing strategy below.
+Confirmed actual commands: `./mvnw test` and `./mvnw spring-boot:run` (from `backend/`) — use the Maven Wrapper, not a global `mvn`, as the standard command. `npm install`, `npm run dev`, and `npm run build` (from `frontend/`). Do not add a frontend test runner (`npm test`, Vitest, etc.) — see Testing strategy below.
 
 ## Domain model and core rules
 
@@ -70,12 +70,11 @@ Frontend is deliberately verified without a component-testing framework: run `np
 
 Implement and commit one at a time, in order; each is a separate, reviewable, tested change:
 
-0. Scaffold backend (Spring Boot/Maven) and frontend (React/TS/Vite); confirm both run.
-1. Load `listings.json`; unranked, unfiltered listing endpoint + basic UI list.
-2. Search filters (backend + UI), page resets to 1 on new search.
-3. Relevance ranking (budget + recency, tie-breaking, fixed-`Clock` tests, Relevance preferences UI section).
-4. Pagination (backend metadata + tests, frontend Previous/Next controls).
-5. Validation and consistent error responses; loading/no-results/error UI states.
-6. Final verification: run the complete backend JUnit suite, run the frontend production build and manually verify the end-to-end flow (no dedicated frontend component-test suite), then finalize the README (setup, run, test commands, API example, scoring formula, trade-offs).
+0. ✅ Scaffold backend (Spring Boot/Maven) and frontend (React/TS/Vite); confirm both run.
+1. ✅ Load `listings.json`; unranked, unfiltered listing endpoint + basic UI list.
+2. ✅ Search filters (backend + UI), shareable/canonical search URL state.
+3. ✅ Relevance ranking (budget + recency, tie-breaking, fixed-`Clock` tests, Relevance preferences UI section, full-precision scoring).
+4. Pagination (backend metadata + tests, frontend Previous/Next controls) — one end-to-end increment covering both backend and frontend. **Not started.**
+5. Validation, consistent error responses, loading/no-results/error UI states, final JUnit suite run, frontend production build + manual end-to-end verification, and README finalization — Milestones 5 and 6 combined into one final delivery milestone (see `docs/spec.md` §12). **Not started.**
 
 Definition of done per milestone: scope matches only that milestone, tests added/passing, app still runs, no unrelated changes slipped in, and the engineer can explain the diff and its trade-offs.
