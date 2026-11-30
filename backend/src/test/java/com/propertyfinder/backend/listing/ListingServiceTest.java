@@ -276,7 +276,10 @@ class ListingServiceTest {
     }
 
     @Test
-    void rankRoundsScoresToTwoDecimalPlacesWithoutAffectingSortOrder() {
+    void rankPreservesTheFullPrecisionScoreWithoutRounding() {
+        // Rounding for display is the frontend's responsibility, not this service's — the API
+        // (and anything sorting or comparing on relevanceScore) must receive the exact value
+        // RelevanceScorer computed, not a value already truncated to 2 decimal places.
         BigDecimal targetBudget = new BigDecimal("500000");
         Listing listing = rankableListing("A1", "MLS_A", "2026-01-01");
         when(listingDataLoader.findAll()).thenReturn(List.of(listing));
@@ -285,7 +288,7 @@ class ListingServiceTest {
         List<RankedListing> results = listingService.rank(
                 new ListingSearchCriteria(null, null, null, null, null), targetBudget);
 
-        assertThat(results).singleElement().extracting(RankedListing::relevanceScore).isEqualTo(71.0);
+        assertThat(results).singleElement().extracting(RankedListing::relevanceScore).isEqualTo(71.0041234);
     }
 
     @Test

@@ -82,11 +82,12 @@ public class ListingService {
      *       usable result. Throws {@link IllegalArgumentException}; mapping
      *       this to an HTTP response is the controller's responsibility
      *       once the endpoint accepts this parameter.</li>
-     *   <li>otherwise: every match is scored, sorted by relevance score
+     *   <li>otherwise: every match is scored and sorted by relevance score
      *       descending (full precision), then by {@code listedDate}
      *       descending, {@code source} ascending, {@code id} ascending for
-     *       deterministic ties, and only then rounded to 2 decimal places
-     *       for display.</li>
+     *       deterministic ties. The full-precision score is returned
+     *       unrounded — rounding for display is the frontend's
+     *       responsibility, not this service's.</li>
      * </ul>
      */
     public List<RankedListing> rank(ListingSearchCriteria criteria, BigDecimal targetBudget) {
@@ -111,12 +112,8 @@ public class ListingService {
                                 .reversed())
                         .thenComparing(scored -> scored.listing().source())
                         .thenComparing(scored -> scored.listing().id()))
-                .map(scored -> new RankedListing(scored.listing(), round2(scored.relevanceScore())))
+                .map(scored -> new RankedListing(scored.listing(), scored.relevanceScore()))
                 .toList();
-    }
-
-    private static double round2(double value) {
-        return Math.round(value * 100) / 100.0;
     }
 
     private record Scored(Listing listing, double relevanceScore) {
