@@ -27,6 +27,21 @@ function readAppliedPagination(): PaginationState {
   return paginationStateFromParams(new URLSearchParams(window.location.search))
 }
 
+// Reads the backend's {status, error, message} body for a failed request and returns its
+// message, falling back to a generic one if the body is missing, isn't JSON, or has no
+// usable message field (e.g. a network failure that never reached the backend at all).
+async function readErrorMessage(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json()
+    if (body && typeof body === 'object' && typeof (body as { message?: unknown }).message === 'string') {
+      return (body as { message: string }).message
+    }
+  } catch {
+    // Response body wasn't valid JSON — fall through to the generic message below.
+  }
+  return `Request failed with status ${response.status}`
+}
+
 function buildLocationSearch(criteria: SearchCriteria, pagination: PaginationState): string {
   const params = paramsFromSearchCriteria(criteria)
   applyPaginationParams(params, pagination)
@@ -62,7 +77,9 @@ function App() {
     fetch(`/api/listings/search${locationSearch}`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) {
-          throw new Error(`Request failed with status ${response.status}`)
+          return readErrorMessage(response).then((message) => {
+            throw new Error(message)
+          })
         }
         return response.json() as Promise<PagedListingResponse>
       })
